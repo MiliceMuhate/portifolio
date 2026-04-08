@@ -1,0 +1,5 @@
+<template>
+  <div class="min-h-screen bg-base-0">
+    <router-view />
+  </div>
+</template>
