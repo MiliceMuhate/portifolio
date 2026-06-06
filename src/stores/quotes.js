@@ -1,0 +1,39 @@
+import { defineStore } from 'pinia'
+import { ref } from 'vue'
+import { db, auth } from '@/firebase/config'
+import {
+  collection, doc, addDoc, deleteDoc,
+  onSnapshot, query, orderBy, serverTimestamp
+} from 'firebase/firestore'
+
+const userCol = () => collection(db, `users/${auth.currentUser.uid}/quotes`)
+
+export const useQuotesStore = defineStore('quotes', () => {
+  const quotes = ref([])
+  const loading = ref(false)
+  let unsubscribe = null
+
+  function subscribe() {
+    loading.value = true
+    const q = query(userCol(), orderBy('createdAt', 'desc'))
+    unsubscribe = onSnapshot(q, snap => {
+      quotes.value = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+      loading.value = false
+    })
+  }
+
+  function unsubscribeAll() {
+    if (unsubscribe) { unsubscribe(); unsubscribe = null }
+    quotes.value = []
+  }
+
+  async function add(data) {
+    await addDoc(userCol(), { ...data, createdAt: serverTimestamp() })
+  }
+
+  async function remove(id) {
+    await deleteDoc(doc(db, `users/${auth.currentUser.uid}/quotes`, id))
+  }
+
+  return { quotes, loading, subscribe, unsubscribeAll, add, remove }
+})

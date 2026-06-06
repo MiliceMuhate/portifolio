@@ -17,18 +17,21 @@ import { useProjectsStore } from '@/stores/projects'
 import { useBooksStore } from '@/stores/books'
 import { useStudiesStore } from '@/stores/studies'
 import { useTodosStore } from '@/stores/todos'
+import { useQuotesStore } from '@/stores/quotes'
 import { onMounted, onUnmounted } from 'vue'
 
 const projectsStore = useProjectsStore()
 const booksStore = useBooksStore()
 const studiesStore = useStudiesStore()
 const todosStore = useTodosStore()
+const quotesStore = useQuotesStore()
 
 onMounted(() => {
   projectsStore.subscribe()
   booksStore.subscribe()
   studiesStore.subscribe()
   todosStore.subscribe()
+  quotesStore.subscribe()
 })
 
 onUnmounted(() => {
@@ -36,5 +39,6 @@ onUnmounted(() => {
   booksStore.unsubscribeAll()
   studiesStore.unsubscribeAll()
   todosStore.unsubscribeAll()
+  quotesStore.unsubscribeAll()
 })
 </script>

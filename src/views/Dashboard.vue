@@ -6,6 +6,25 @@
       <p class="text-text-2 text-sm mt-1">{{ today }}</p>
     </div>
 
+    <!-- Quote of the day -->
+    <div v-if="randomQuote" class="relative overflow-hidden rounded-xl border border-accent/20 bg-gradient-to-br from-accent/8 via-base-3 to-purple-500/5 p-6">
+      <div class="absolute -top-1 left-4 text-7xl text-accent/15 font-serif leading-none select-none pointer-events-none">"</div>
+      <div class="relative pl-6">
+        <p class="text-text-1 text-base font-medium italic leading-relaxed">{{ randomQuote.text }}</p>
+        <p v-if="randomQuote.author" class="text-text-2 text-sm mt-2.5 font-medium">— {{ randomQuote.author }}</p>
+      </div>
+      <div class="absolute bottom-3 right-4 flex items-center gap-3">
+        <button
+          @click="shuffleQuote"
+          class="text-text-3 hover:text-accent transition-colors"
+          title="Outra frase"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+        </button>
+        <router-link to="/frases" class="text-text-3 hover:text-accent text-xs transition-colors">Gerir →</router-link>
+      </div>
+    </div>
+
     <!-- Stats -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
       <div v-for="stat in stats" :key="stat.label" class="card">
@@ -136,12 +155,13 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useProjectsStore } from '@/stores/projects'
 import { useBooksStore } from '@/stores/books'
 import { useStudiesStore } from '@/stores/studies'
 import { useTodosStore } from '@/stores/todos'
+import { useQuotesStore } from '@/stores/quotes'
 import ProgressBar from '@/components/ProgressBar.vue'
 
 const authStore = useAuthStore()
@@ -149,6 +169,20 @@ const projectsStore = useProjectsStore()
 const booksStore = useBooksStore()
 const studiesStore = useStudiesStore()
 const todosStore = useTodosStore()
+const quotesStore = useQuotesStore()
+
+// Random quote
+const quoteIndex = ref(0)
+watch(() => quotesStore.quotes.length, (len) => {
+  if (len > 0) quoteIndex.value = Math.floor(Math.random() * len)
+}, { immediate: true })
+const randomQuote = computed(() => quotesStore.quotes[quoteIndex.value] ?? null)
+function shuffleQuote() {
+  if (quotesStore.quotes.length < 2) return
+  let next
+  do { next = Math.floor(Math.random() * quotesStore.quotes.length) } while (next === quoteIndex.value)
+  quoteIndex.value = next
+}
 
 const firstName = computed(() => {
   const email = authStore.user?.email || ''

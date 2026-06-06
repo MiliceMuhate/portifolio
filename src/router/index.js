@@ -53,6 +53,11 @@ const routes = [
         path: 'todos',
         name: 'Todos',
         component: () => import('@/views/Todos.vue')
+      },
+      {
+        path: 'frases',
+        name: 'Frases',
+        component: () => import('@/views/Frases.vue')
       }
     ]
   }
