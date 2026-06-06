@@ -67,6 +67,46 @@
           </div>
         </div>
 
+        <!-- Todo Lists -->
+        <div class="card space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-text-1 font-medium text-sm">Listas de tarefas</h3>
+            <router-link to="/todos" class="text-accent text-xs hover:text-accent-light transition-colors">Gerir →</router-link>
+          </div>
+          <div v-if="projectTodos.length === 0" class="text-text-3 text-xs py-2">
+            Nenhuma lista associada. Vai a
+            <router-link to="/todos" class="text-accent hover:text-accent-light">To-do Lists</router-link>
+            e associa este projeto ao criar uma nova lista.
+          </div>
+          <div v-else class="space-y-2">
+            <div v-for="list in projectTodos" :key="list.id" class="rounded-lg bg-base-2 p-3 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-text-1 text-sm font-medium">{{ list.title }}</span>
+                <span class="text-xs" :class="isListComplete(list) ? 'text-green-400' : 'text-text-3'">
+                  {{ (list.items || []).filter(i => i.done).length }}/{{ (list.items || []).length }}
+                </span>
+              </div>
+              <div class="h-1 bg-base-5 rounded-full overflow-hidden">
+                <div class="h-full rounded-full transition-all duration-500"
+                  :class="isListComplete(list) ? 'bg-green-500' : 'bg-accent'"
+                  :style="{ width: `${listPercent(list)}%` }"
+                />
+              </div>
+              <div class="space-y-1 max-h-32 overflow-y-auto">
+                <div v-for="item in (list.items || [])" :key="item.id" class="flex items-center gap-2">
+                  <button @click="todosStore.toggleItem(list.id, item.id)"
+                    class="w-3.5 h-3.5 rounded border shrink-0 flex items-center justify-center transition-all"
+                    :class="item.done ? 'bg-green-500 border-green-500' : 'border-border hover:border-accent'"
+                  >
+                    <svg v-if="item.done" class="w-2.5 h-2.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg>
+                  </button>
+                  <span class="text-xs transition-colors" :class="item.done ? 'text-text-3 line-through' : 'text-text-1'">{{ item.text }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- Notes -->
         <div class="card space-y-3">
           <h3 class="text-text-1 font-medium text-sm">Notas</h3>
@@ -136,12 +176,29 @@
 import { ref, reactive, watch, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useProjectsStore } from '@/stores/projects'
+import { useTodosStore } from '@/stores/todos'
 import ProgressBar from '@/components/ProgressBar.vue'
 
 const route = useRoute()
 const router = useRouter()
 const store = useProjectsStore()
+const todosStore = useTodosStore()
 const newTech = ref('')
+
+const projectTodos = computed(() =>
+  todosStore.lists.filter(l => l.projectId === route.params.id)
+)
+
+function isListComplete(list) {
+  const items = list.items || []
+  return items.length > 0 && items.every(i => i.done)
+}
+
+function listPercent(list) {
+  const items = list.items || []
+  if (!items.length) return 0
+  return Math.round((items.filter(i => i.done).length / items.length) * 100)
+}
 
 const project = computed(() => store.getById(route.params.id))
 

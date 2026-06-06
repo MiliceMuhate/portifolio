@@ -27,9 +27,10 @@ export const useTodosStore = defineStore('todos', () => {
     lists.value = []
   }
 
-  async function addList(title) {
+  async function addList(title, projectId = null) {
     await addDoc(userCol(), {
       title,
+      projectId,
       items: [],
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
