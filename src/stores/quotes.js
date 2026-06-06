@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { db, auth } from '@/firebase/config'
 import {
-  collection, doc, addDoc, deleteDoc,
+  collection, doc, addDoc, updateDoc, deleteDoc,
   onSnapshot, query, orderBy, serverTimestamp
 } from 'firebase/firestore'
 
@@ -31,9 +31,13 @@ export const useQuotesStore = defineStore('quotes', () => {
     await addDoc(userCol(), { ...data, createdAt: serverTimestamp() })
   }
 
+  async function update(id, data) {
+    await updateDoc(doc(db, `users/${auth.currentUser.uid}/quotes`, id), data)
+  }
+
   async function remove(id) {
     await deleteDoc(doc(db, `users/${auth.currentUser.uid}/quotes`, id))
   }
 
-  return { quotes, loading, subscribe, unsubscribeAll, add, remove }
+  return { quotes, loading, subscribe, unsubscribeAll, add, update, remove }
 })
