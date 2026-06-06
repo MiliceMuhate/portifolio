@@ -3,7 +3,7 @@
     "rules": "firestore.rules"
   },
   "hosting": {
-    "site": "portifolio-8bbb7",
+    "site": "meu-portifolio-a9e1a",
     "public": "dist",
     "ignore": [
       "firebase.json",
