@@ -114,11 +114,11 @@
       <!-- Main: tabs -->
       <div class="md:col-span-2 space-y-4">
         <!-- Tabs -->
-        <div class="flex gap-1 bg-base-2 p-1 rounded-lg w-fit">
+        <div class="flex gap-1 bg-base-2 p-1 rounded-lg w-fit max-w-full overflow-x-auto">
           <button
             v-for="tab in tabs" :key="tab.id"
             @click="activeTab = tab.id"
-            class="px-4 py-1.5 rounded-md text-sm font-medium transition-all duration-150 flex items-center gap-2"
+            class="px-4 py-1.5 rounded-md text-sm font-medium transition-all duration-150 flex items-center gap-2 shrink-0 whitespace-nowrap"
             :class="activeTab === tab.id ? 'bg-base-4 text-text-1' : 'text-text-3 hover:text-text-2'"
           >
             {{ tab.label }}

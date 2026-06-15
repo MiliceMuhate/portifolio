@@ -5,8 +5,18 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📋</text></svg>" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>MyTracker</title>
-    <script type="module" crossorigin src="/assets/index-MPzMDOXH.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-h8LZGGkn.css">
+    <script>
+      // Aplica o tema antes do paint para evitar flash
+      (function () {
+        try {
+          if (localStorage.getItem('mytracker-theme') === 'light') {
+            document.documentElement.classList.add('light')
+          }
+        } catch (e) {}
+      })()
+    </script>
+    <script type="module" crossorigin src="/assets/index-BXYXntLV.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-DIJ9-GXy.css">
   </head>
   <body>
     <div id="app"></div>

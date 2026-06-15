@@ -3,3 +3,9 @@
     <router-view />
   </div>
 </template>
+
+<script setup>
+import { useThemeStore } from '@/stores/theme'
+
+useThemeStore().init()
+</script>

@@ -1,7 +1,10 @@
 <template>
-  <aside class="w-56 bg-base-1 border-r border-border flex flex-col shrink-0">
+  <aside
+    class="fixed inset-y-0 left-0 z-40 w-64 max-w-[80vw] bg-base-1 border-r border-border flex flex-col shrink-0 transform transition-transform duration-200 ease-out lg:static lg:z-auto lg:w-56 lg:max-w-none lg:translate-x-0"
+    :class="open ? 'translate-x-0' : '-translate-x-full'"
+  >
     <!-- Logo -->
-    <div class="px-4 py-5 border-b border-border">
+    <div class="px-4 py-5 border-b border-border flex items-center justify-between">
       <div class="flex items-center gap-2.5">
         <div class="w-8 h-8 bg-accent rounded-lg flex items-center justify-center shrink-0">
           <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -10,14 +13,23 @@
         </div>
         <span class="font-semibold text-text-1 text-sm">MyTracker</span>
       </div>
+      <!-- Botão fechar (apenas mobile) -->
+      <button
+        @click="$emit('close')"
+        class="lg:hidden text-text-3 hover:text-text-1 transition-colors p-1 -mr-1"
+        aria-label="Fechar menu"
+      >
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
     </div>
 
     <!-- Navigation -->
-    <nav class="flex-1 px-2 py-3 space-y-0.5">
+    <nav class="flex-1 px-2 py-3 space-y-0.5 overflow-y-auto">
       <router-link
         v-for="item in navItems"
         :key="item.name"
         :to="item.path"
+        @click="$emit('close')"
         class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150 group"
         :class="isActive(item.path)
           ? 'bg-accent/15 text-accent'
@@ -53,6 +65,11 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+
+defineProps({
+  open: { type: Boolean, default: false }
+})
+defineEmits(['close'])
 import { useAuthStore } from '@/stores/auth'
 import { useProjectsStore } from '@/stores/projects'
 import { useBooksStore } from '@/stores/books'

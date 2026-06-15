@@ -8,23 +8,23 @@ export default {
     extend: {
       colors: {
         base: {
-          0: '#06070d',
-          1: '#0d0f1a',
-          2: '#121420',
-          3: '#1a1d2e',
-          4: '#242740',
-          5: '#2e3254',
+          0: 'rgb(var(--base-0) / <alpha-value>)',
+          1: 'rgb(var(--base-1) / <alpha-value>)',
+          2: 'rgb(var(--base-2) / <alpha-value>)',
+          3: 'rgb(var(--base-3) / <alpha-value>)',
+          4: 'rgb(var(--base-4) / <alpha-value>)',
+          5: 'rgb(var(--base-5) / <alpha-value>)',
         },
-        border: '#2a2d45',
+        border: 'rgb(var(--border) / <alpha-value>)',
         accent: {
           DEFAULT: '#5b5ef8',
           light: '#7577fb',
           dim: '#3f42c9',
         },
         text: {
-          1: '#eeeef0',
-          2: '#8b8fa8',
-          3: '#555875',
+          1: 'rgb(var(--text-1) / <alpha-value>)',
+          2: 'rgb(var(--text-2) / <alpha-value>)',
+          3: 'rgb(var(--text-3) / <alpha-value>)',
         }
       },
       fontFamily: {

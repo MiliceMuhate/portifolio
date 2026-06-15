@@ -13,9 +13,9 @@
     </div>
 
     <!-- Filter -->
-    <div v-if="store.lists.length > 0 && projectsStore.projects.length > 0" class="flex items-center gap-3">
+    <div v-if="store.lists.length > 0 && projectsStore.projects.length > 0" class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
       <label class="label mb-0 shrink-0">Filtrar por projeto</label>
-      <select v-model="activeFilter" class="input w-56">
+      <select v-model="activeFilter" class="input w-full sm:w-56">
         <option value="all">Todos os projetos</option>
         <option v-for="p in projectsStore.projects" :key="p.id" :value="p.id">{{ p.title }}</option>
         <option value="__none__">Sem projeto</option>
@@ -282,7 +282,10 @@ function closeModal() {
 async function createList() {
   if (!newListTitle.value.trim()) return
   const projectId = projectSelectRef.value?.value || null
-  await store.addList(newListTitle.value.trim(), projectId)
+  const listId = await store.addList(newListTitle.value.trim())
+  if (projectId && listId) {
+    await store.updateList(listId, { projectId })
+  }
   closeModal()
 }
 

@@ -225,17 +225,17 @@ const IconCheck = { template: `<svg fill="none" stroke="currentColor" viewBox="0
 const stats = computed(() => [
   {
     label: 'Projetos', value: projectsStore.projects.length,
-    sub: `${activeProjects.value.length} em andamento`,
+    sub: `${projectsStore.projects.filter(p => p.status === 'em_andamento').length} em andamento`,
     icon: IconCode, iconBg: 'bg-accent/10', iconColor: 'text-accent'
   },
   {
-    label: 'Livros', value: booksStore.books.filter(b => b.status === 'lido').length,
-    sub: `${readingBooks.value.length} a ler`,
+    label: 'Livros', value: booksStore.books.length,
+    sub: `${booksStore.books.filter(b => b.status === 'lendo').length} a ler`,
     icon: IconBook, iconBg: 'bg-cyan-500/10', iconColor: 'text-cyan-400'
   },
   {
     label: 'Estudos', value: studiesStore.studies.length,
-    sub: `${studyingNow.value.length} ativos`,
+    sub: `${studiesStore.studies.filter(s => s.status === 'estudando').length} ativos`,
     icon: IconAcademic, iconBg: 'bg-amber-500/10', iconColor: 'text-amber-400'
   },
   {

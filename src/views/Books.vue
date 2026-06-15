@@ -12,9 +12,9 @@
     </div>
 
     <!-- Filter -->
-    <div class="flex gap-1 bg-base-2 p-1 rounded-lg w-fit">
+    <div class="flex gap-1 bg-base-2 p-1 rounded-lg w-fit max-w-full overflow-x-auto">
       <button v-for="f in filters" :key="f.value" @click="activeFilter = f.value"
-        class="px-3 py-1.5 rounded-md text-sm font-medium transition-all duration-150"
+        class="px-3 py-1.5 rounded-md text-sm font-medium transition-all duration-150 shrink-0 whitespace-nowrap"
         :class="activeFilter === f.value ? 'bg-base-4 text-text-1' : 'text-text-3 hover:text-text-2'"
       >{{ f.label }}</button>
     </div>

@@ -1,9 +1,24 @@
 <template>
   <div class="flex h-screen overflow-hidden bg-base-0">
-    <Sidebar />
+    <!-- Backdrop (mobile) -->
+    <transition
+      enter-active-class="transition-opacity duration-200"
+      leave-active-class="transition-opacity duration-200"
+      enter-from-class="opacity-0"
+      leave-to-class="opacity-0"
+    >
+      <div
+        v-if="sidebarOpen"
+        class="fixed inset-0 bg-black/60 z-30 lg:hidden"
+        @click="sidebarOpen = false"
+      ></div>
+    </transition>
+
+    <Sidebar :open="sidebarOpen" @close="sidebarOpen = false" />
+
     <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
-      <AppHeader />
-      <main class="flex-1 overflow-y-auto p-6">
+      <AppHeader @toggle-sidebar="sidebarOpen = !sidebarOpen" />
+      <main class="flex-1 overflow-y-auto p-4 sm:p-6">
         <router-view />
       </main>
     </div>
@@ -18,13 +33,20 @@ import { useBooksStore } from '@/stores/books'
 import { useStudiesStore } from '@/stores/studies'
 import { useTodosStore } from '@/stores/todos'
 import { useQuotesStore } from '@/stores/quotes'
-import { onMounted, onUnmounted } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 
 const projectsStore = useProjectsStore()
 const booksStore = useBooksStore()
 const studiesStore = useStudiesStore()
 const todosStore = useTodosStore()
 const quotesStore = useQuotesStore()
+
+const route = useRoute()
+const sidebarOpen = ref(false)
+
+// Fechar o drawer ao navegar (relevante em mobile)
+watch(() => route.fullPath, () => { sidebarOpen.value = false })
 
 onMounted(() => {
   projectsStore.subscribe()

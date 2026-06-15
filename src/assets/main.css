@@ -5,6 +5,34 @@
 @tailwind utilities;
 
 @layer base {
+  /* Tema escuro (padrão) — valores em canais RGB para suportar opacidade (bg-accent/15 etc.) */
+  :root {
+    --base-0: 6 7 13;
+    --base-1: 13 15 26;
+    --base-2: 18 20 32;
+    --base-3: 26 29 46;
+    --base-4: 36 39 64;
+    --base-5: 46 50 84;
+    --border: 42 45 69;
+    --text-1: 238 238 240;
+    --text-2: 139 143 168;
+    --text-3: 85 88 117;
+  }
+
+  /* Tema claro */
+  :root.light {
+    --base-0: 236 238 243;
+    --base-1: 255 255 255;
+    --base-2: 241 243 247;
+    --base-3: 255 255 255;
+    --base-4: 231 234 241;
+    --base-5: 221 225 234;
+    --border: 224 227 235;
+    --text-1: 26 29 46;
+    --text-2: 91 96 114;
+    --text-3: 148 153 171;
+  }
+
   * {
     box-sizing: border-box;
   }
@@ -12,6 +40,10 @@
   body {
     @apply bg-base-0 text-text-1 font-sans;
     min-height: 100vh;
+  }
+
+  html {
+    @apply bg-base-0;
   }
 
   ::-webkit-scrollbar {
@@ -70,7 +102,7 @@
   }
 
   .page-header {
-    @apply flex items-center justify-between mb-6;
+    @apply flex items-center justify-between gap-3 mb-6;
   }
 }
 
