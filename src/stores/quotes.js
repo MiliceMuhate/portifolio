@@ -1,42 +1,42 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { db, auth } from '@/firebase/config'
-import {
-  collection, doc, addDoc, updateDoc, deleteDoc,
-  onSnapshot, query, orderBy, serverTimestamp
-} from 'firebase/firestore'
-
-const userCol = () => collection(db, `users/${auth.currentUser.uid}/quotes`)
+import { apiFetch } from '@/api/client'
 
 export const useQuotesStore = defineStore('quotes', () => {
   const quotes = ref([])
   const loading = ref(false)
-  let unsubscribe = null
 
-  function subscribe() {
+  function sortByCreatedAtDesc() {
+    quotes.value.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+  }
+
+  async function subscribe() {
     loading.value = true
-    const q = query(userCol(), orderBy('createdAt', 'desc'))
-    unsubscribe = onSnapshot(q, snap => {
-      quotes.value = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-      loading.value = false
-    })
+    quotes.value = await apiFetch('/api/quotes')
+    loading.value = false
   }
 
   function unsubscribeAll() {
-    if (unsubscribe) { unsubscribe(); unsubscribe = null }
     quotes.value = []
   }
 
   async function add(data) {
-    await addDoc(userCol(), { ...data, createdAt: serverTimestamp() })
+    const quote = await apiFetch('/api/quotes', { method: 'POST', body: data })
+    quotes.value.unshift(quote)
+    return quote
   }
 
   async function update(id, data) {
-    await updateDoc(doc(db, `users/${auth.currentUser.uid}/quotes`, id), data)
+    const quote = await apiFetch(`/api/quotes/${id}`, { method: 'PATCH', body: data })
+    const index = quotes.value.findIndex(q => q.id === id)
+    if (index !== -1) quotes.value[index] = quote
+    sortByCreatedAtDesc()
+    return quote
   }
 
   async function remove(id) {
-    await deleteDoc(doc(db, `users/${auth.currentUser.uid}/quotes`, id))
+    await apiFetch(`/api/quotes/${id}`, { method: 'DELETE' })
+    quotes.value = quotes.value.filter(q => q.id !== id)
   }
 
   return { quotes, loading, subscribe, unsubscribeAll, add, update, remove }

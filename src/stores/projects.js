@@ -1,49 +1,42 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { db, auth } from '@/firebase/config'
-import {
-  collection, doc, addDoc, updateDoc, deleteDoc,
-  onSnapshot, query, orderBy, serverTimestamp
-} from 'firebase/firestore'
-
-const userCol = () => collection(db, `users/${auth.currentUser.uid}/projects`)
+import { apiFetch } from '@/api/client'
 
 export const useProjectsStore = defineStore('projects', () => {
   const projects = ref([])
   const loading = ref(false)
-  let unsubscribe = null
 
-  function subscribe() {
+  function sortByUpdatedAtDesc() {
+    projects.value.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt))
+  }
+
+  async function subscribe() {
     loading.value = true
-    const q = query(userCol(), orderBy('updatedAt', 'desc'))
-    unsubscribe = onSnapshot(q, snap => {
-      projects.value = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-      loading.value = false
-    })
+    projects.value = await apiFetch('/api/projects')
+    loading.value = false
   }
 
   function unsubscribeAll() {
-    if (unsubscribe) { unsubscribe(); unsubscribe = null }
     projects.value = []
   }
 
   async function add(data) {
-    await addDoc(userCol(), {
-      ...data,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
-    })
+    const project = await apiFetch('/api/projects', { method: 'POST', body: data })
+    projects.value.unshift(project)
+    return project
   }
 
   async function update(id, data) {
-    await updateDoc(doc(db, `users/${auth.currentUser.uid}/projects`, id), {
-      ...data,
-      updatedAt: serverTimestamp()
-    })
+    const project = await apiFetch(`/api/projects/${id}`, { method: 'PATCH', body: data })
+    const index = projects.value.findIndex(p => p.id === id)
+    if (index !== -1) projects.value[index] = project
+    sortByUpdatedAtDesc()
+    return project
   }
 
   async function remove(id) {
-    await deleteDoc(doc(db, `users/${auth.currentUser.uid}/projects`, id))
+    await apiFetch(`/api/projects/${id}`, { method: 'DELETE' })
+    projects.value = projects.value.filter(p => p.id !== id)
   }
 
   function getById(id) {

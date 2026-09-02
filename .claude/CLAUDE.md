@@ -2,12 +2,29 @@
 
 Aplicação de produtividade pessoal (portfolio tracker) com tema escuro. Permite gerir projectos, leituras, estudos e tarefas.
 
+Arquitetura: frontend Vue fala por REST com um backend FastAPI próprio
+(dados) e com o Firebase Auth (autenticação). O Firebase **já não** guarda
+dados de negócio — Firestore foi descontinuado a favor de PostgreSQL.
+
 ## Comandos
 
+Frontend (raiz do repo):
 ```bash
 npm run dev      # servidor de desenvolvimento (Vite)
 npm run build    # build de produção
 npm run preview  # pré-visualização do build
+npm run deploy   # alternativa: rsync + ssh para o VPS (scripts/deploy-vps.sh)
+```
+
+Deploy principal: `git push producao main` (sem GitHub — repositório "nu"
+no próprio VPS com hook `post-receive`; ver `deploy/setup-vps.sh` e
+`backend/README.md`).
+
+Backend (`backend/`, ver `backend/README.md` para o setup completo):
+```bash
+alembic upgrade head                        # aplicar migrações
+uvicorn app.main:app --reload               # servidor de desenvolvimento
+python scripts/migrate_from_firestore.py    # migração one-off Firestore → Postgres
 ```
 
 ## Stack
@@ -17,16 +34,19 @@ npm run preview  # pré-visualização do build
 | Framework | Vue 3 (Composition API + `<script setup>`) |
 | Estado | Pinia |
 | Routing | Vue Router 4 (lazy-loaded, auth guard) |
-| Base de dados | Firebase Firestore (real-time `onSnapshot`) |
-| Autenticação | Firebase Auth (email/password + Google OAuth) |
+| Backend | FastAPI (`backend/`), REST clássico (sem tempo real) |
+| Base de dados | PostgreSQL (SQLAlchemy + Alembic), colunas JSON/JSONB para arrays aninhados |
+| Autenticação | Firebase Auth (email/password + Google OAuth) — único uso do Firebase |
 | Estilos | Tailwind CSS 3 + classes customizadas em `src/assets/main.css` |
 | Build | Vite 6 |
+| Deploy | Docker Compose (postgres + backend + web) num VPS próprio, via `git push` (sem GitHub) |
 | Fontes | Inter (sans), JetBrains Mono (mono) |
 
 ## Estrutura de ficheiros
 
 ```
 src/
+├── api/client.js            # apiFetch() — fetch com Authorization: Bearer <Firebase ID token>
 ├── assets/main.css          # Tailwind + classes componentes (.card, .btn-*, .input, .label)
 ├── components/
 │   ├── AppLayout.vue        # Layout raiz: sidebar + header + <router-view>
@@ -34,15 +54,15 @@ src/
 │   ├── Sidebar.vue          # Menu lateral com contagens de itens activos
 │   ├── StatusBadge.vue      # Badge colorido de status
 │   └── ProgressBar.vue      # Barra de progresso reutilizável
-├── firebase/config.js       # Exporta `db` e `auth`
+├── firebase/config.js       # Exporta só `auth` (Firestore foi removido)
 ├── router/index.js          # Rotas + guard de autenticação
 ├── stores/
-│   ├── auth.js              # Login, registo, Google, logout
-│   ├── books.js             # CRUD livros
-│   ├── projects.js          # CRUD projectos
-│   ├── quotes.js            # CRUD frases motivacionais
-│   ├── studies.js           # CRUD estudos
-│   └── todos.js             # CRUD listas de tarefas
+│   ├── auth.js              # Login, registo, Google, logout (Firebase Auth)
+│   ├── books.js             # CRUD livros via apiFetch (/api/books)
+│   ├── projects.js          # CRUD projectos via apiFetch (/api/projects)
+│   ├── quotes.js            # CRUD frases motivacionais via apiFetch (/api/quotes)
+│   ├── studies.js           # CRUD estudos via apiFetch (/api/studies)
+│   └── todos.js             # CRUD listas de tarefas via apiFetch (/api/todos)
 └── views/
     ├── Login.vue
     ├── Dashboard.vue        # inclui banner de frase aleatória com shuffle
@@ -51,6 +71,19 @@ src/
     ├── Studies.vue  / StudyDetail.vue
     ├── Todos.vue
     └── Frases.vue           # gerir frases motivacionais
+
+backend/
+├── app/
+│   ├── main.py              # app FastAPI, CORS, routers, /health
+│   ├── config.py            # Settings (DATABASE_URL, FIREBASE_CREDENTIALS_PATH, CORS_ORIGINS)
+│   ├── database.py          # engine/SessionLocal/Base (SQLAlchemy)
+│   ├── deps.py               # get_db(), get_current_uid() (verifica o Firebase ID token)
+│   ├── firebase_admin.py    # inicializa o firebase_admin (Admin SDK)
+│   ├── models.py            # Book, Project, Study, Quote, TodoList (SQLAlchemy)
+│   ├── schemas.py           # *Create/*Update/*Read (Pydantic, JSON em camelCase)
+│   └── routers/              # books, projects, studies, quotes, todos — CRUD REST
+├── alembic/                 # migrações
+└── scripts/migrate_from_firestore.py  # migração one-off Firestore → Postgres
 ```
 
 ## Rotas
@@ -105,9 +138,18 @@ Definidas em `src/assets/main.css`:
 | `.text-gradient` | Gradiente accent → purple-400 |
 | `.glow-accent` | Box-shadow azul suave |
 
-## Modelos de dados (Firestore)
+## Modelos de dados (backend FastAPI + PostgreSQL)
 
-Cada colecção vive em `users/{uid}/{colecção}`.
+Cada recurso vive numa tabela própria (`books`, `projects`, `studies`,
+`quotes`, `todo_lists`), com uma coluna `user_id` (o UID do Firebase) e é
+exposto em `/api/{recurso}` (`GET` lista, `POST` cria, `PATCH /{id}`
+actualização parcial, `DELETE /{id}`). O JSON da API está em camelCase
+(schemas Pydantic com `alias_generator`), por isso os campos abaixo
+mantêm-se exactamente iguais aos que já existiam no Firestore. Arrays
+aninhados (`pageNotes`, `resources`, `chapters`, `notes` de estudos,
+`techStack`, `items` dos todoLists) guardam-se como colunas JSON/JSONB —
+o `PATCH` recebe o array completo e substitui-o, tal como o `updateDoc`
+do Firestore antes.
 
 ### Livros (`books`)
 ```js
@@ -117,7 +159,7 @@ Cada colecção vive em `users/{uid}/{colecção}`.
   currentPage, totalPages,
   startDate, finishDate,
   notes,            // texto livre (aba "Notas gerais")
-  pageNotes: [{ id, pages, type, content, createdAt }],
+  pageNotes: [{ id, title, pages, type, content, createdAt }],
   createdAt, updatedAt }
 ```
 
@@ -149,10 +191,11 @@ Cada colecção vive em `users/{uid}/{colecção}`.
 `resources.type`: `'artigo' | 'video' | 'curso' | 'livro' | 'documentação' | 'outro'`  
 `notes.type`: igual ao de livros (`'nota' | 'citação' | 'resumo' | 'dúvida' | 'destaque'`)
 
-### Tarefas (`todoLists`)
+### Tarefas (`todoLists` → tabela `todo_lists`)
 ```js
 { title,
   items: [{ id, text, done, createdAt }],
+  projectId,        // FK opcional para projects.id (ON DELETE SET NULL)
   createdAt, updatedAt }
 ```
 
@@ -178,7 +221,7 @@ function save() {
 Overlay `fixed inset-0 bg-black/60 z-50` com `@click.self` a fechar. Padrão usado em Projects, Books, Studies e Todos.
 
 ### Stores Pinia (padrão)
-Cada store expõe: `subscribe()` (liga `onSnapshot`), `unsubscribeAll()`, `add()`, `update()`, `remove()`, `getById()`.  
+Cada store expõe: `subscribe()` (fetch único via `apiFetch`, sem tempo real), `unsubscribeAll()` (limpa o array local), `add()`, `update()`, `remove()`, `getById()`. `add`/`update` actualizam o array local a partir da resposta do servidor (sem refetch) e reordenam pelo mesmo campo do `ORDER BY` do backend (`updatedAt desc` em books/projects/studies, `createdAt desc` em quotes, `createdAt asc` em todos).
 `AppLayout.vue` chama `subscribe()` no `onMounted` e `unsubscribeAll()` no `onUnmounted`.
 
 ### Filtros nas listas
@@ -191,6 +234,7 @@ O padrão é o mesmo: lista plana de notas com badge de tipo colorido, conteúdo
 
 - Língua da UI: **Português (PT)**
 - Datas formatadas com `toLocaleDateString('pt-PT', { day:'2-digit', month:'short', year:'numeric' })`
-- IDs gerados client-side com `Date.now().toString()` (apenas para sub-documentos em arrays; documentos Firestore usam IDs automáticos)
+- IDs gerados client-side com `Date.now().toString()` (apenas para itens dentro de arrays; os registos das tabelas usam UUIDs gerados pelo backend)
 - Confirmações de eliminação com `confirm()` nativo
-- Sem testes automatizados — verificar funcionalidades no browser após alterações
+- Sem testes automatizados no frontend — verificar funcionalidades no browser após alterações
+- Backend: sem suite de testes por omissão; verificar via `/docs` (Swagger UI) e o percurso manual no browser (ver `backend/README.md`)

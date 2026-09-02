@@ -1,22 +1,50 @@
 <template>
   <div v-if="book" class="max-w-5xl space-y-5">
     <!-- Header -->
-    <div class="flex items-center gap-4">
-      <button @click="router.back()" class="btn-ghost">
+    <div class="flex items-center gap-2 sm:gap-4">
+      <button @click="router.back()" class="btn-ghost shrink-0">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
-        Voltar
+        <span class="hidden sm:inline">Voltar</span>
       </button>
       <h1 class="flex-1 text-xl font-bold text-text-1 truncate">{{ form.title || 'Sem título' }}</h1>
-      <button @click="confirmDelete" class="btn-ghost text-red-400 hover:text-red-300 hover:bg-red-500/10">
+      <button
+        @click="showInfo = !showInfo"
+        class="btn-ghost shrink-0"
+        :class="showInfo ? 'text-accent bg-base-4' : ''"
+        :title="showInfo ? 'Ocultar detalhes do livro' : 'Mostrar detalhes do livro'"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <span class="hidden sm:inline">Detalhes</span>
+      </button>
+      <button @click="confirmDelete" class="btn-ghost text-red-400 hover:text-red-300 hover:bg-red-500/10 shrink-0">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-        Eliminar
+        <span class="hidden sm:inline">Eliminar</span>
       </button>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+    <!-- Resumo compacto (quando os detalhes estão ocultos) -->
+    <div v-if="!showInfo" class="card flex items-center gap-3 py-3">
+      <div class="text-3xl shrink-0 leading-none">{{ form.emoji || '📖' }}</div>
+      <div class="min-w-0 flex-1">
+        <p class="text-text-1 font-semibold text-sm truncate">{{ form.title || 'Sem título' }}</p>
+        <p v-if="form.author || form.genre" class="text-text-3 text-xs truncate">
+          {{ [form.author, form.genre].filter(Boolean).join(' · ') }}
+        </p>
+      </div>
+      <StatusBadge :status="form.status" class="shrink-0 hidden sm:inline-flex" />
+      <span
+        v-if="(form.status === 'lendo' || form.status === 'lido') && form.totalPages"
+        class="text-text-3 text-xs shrink-0 hidden md:inline"
+      >{{ readingProgress }}% · p.{{ form.currentPage }}/{{ form.totalPages }}</span>
+      <div v-if="form.status === 'lido' && form.rating" class="hidden sm:flex gap-0.5 shrink-0">
+        <span v-for="i in form.rating" :key="i" class="text-yellow-400 text-xs">★</span>
+      </div>
+    </div>
+
+    <div :class="showInfo ? 'grid grid-cols-1 md:grid-cols-3 gap-5' : ''">
 
       <!-- Left sidebar -->
-      <div class="space-y-4">
+      <div v-if="showInfo" class="space-y-4">
         <!-- Cover + title -->
         <div class="card flex flex-col items-center text-center gap-3 py-6">
           <div class="text-6xl">{{ form.emoji || '📖' }}</div>
@@ -112,7 +140,7 @@
       </div>
 
       <!-- Main: tabs -->
-      <div class="md:col-span-2 space-y-4">
+      <div :class="showInfo ? 'md:col-span-2 space-y-4' : 'space-y-4'">
         <!-- Tabs -->
         <div class="flex gap-1 bg-base-2 p-1 rounded-lg w-fit max-w-full overflow-x-auto">
           <button
@@ -147,6 +175,15 @@
             <h3 class="text-text-1 text-sm font-medium">
               {{ editingNote.id ? 'Editar anotação' : 'Nova anotação' }}
             </h3>
+            <div>
+              <label class="label">Título</label>
+              <input
+                v-model="editingNote.title"
+                class="input"
+                placeholder="Ex: Definição de recursão (opcional)"
+                autofocus
+              />
+            </div>
             <div class="grid grid-cols-2 gap-3">
               <div>
                 <label class="label">Página(s) *</label>
@@ -154,7 +191,6 @@
                   v-model="editingNote.pages"
                   class="input"
                   placeholder="Ex: 42  ou  10-25"
-                  autofocus
                 />
                 <p class="text-text-3 text-xs mt-1">Página única ou intervalo (ex: 10-25)</p>
               </div>
@@ -200,38 +236,21 @@
               :key="note.id"
               class="card group space-y-2"
             >
-              <div class="flex items-start gap-3">
-                <!-- Page badge -->
-                <div class="shrink-0 flex flex-col items-center">
-                  <span class="text-xs font-mono font-semibold px-2 py-1 rounded-md bg-base-5 text-text-2 leading-none">
+              <!-- Cabeçalho: metadados + ações -->
+              <div class="flex items-start justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2 min-w-0">
+                  <span class="text-xs font-mono font-semibold px-2 py-0.5 rounded-md bg-base-5 text-text-2 leading-none shrink-0">
                     p. {{ note.pages }}
                   </span>
+                  <span
+                    class="text-xs px-2 py-0.5 rounded-full font-medium shrink-0"
+                    :class="noteTypeConfig(note.type).class"
+                  >{{ noteTypeConfig(note.type).label }}</span>
+                  <span class="text-text-3 text-xs shrink-0">{{ formatDate(note.createdAt) }}</span>
                 </div>
 
-                <!-- Content -->
-                <div class="flex-1 min-w-0">
-                  <div class="flex items-center gap-2 mb-1.5">
-                    <span
-                      class="text-xs px-2 py-0.5 rounded-full font-medium"
-                      :class="noteTypeConfig(note.type).class"
-                    >{{ noteTypeConfig(note.type).label }}</span>
-                    <span class="text-text-3 text-xs">{{ formatDate(note.createdAt) }}</span>
-                  </div>
-                  <p
-                    class="text-text-1 text-sm leading-relaxed whitespace-pre-wrap"
-                    :class="{ 'line-clamp-3': !expandedNotes.has(note.id) }"
-                  >{{ note.content }}</p>
-                  <button
-                    v-if="note.content.length > 150"
-                    @click="toggleExpand(note.id)"
-                    class="text-accent text-xs mt-1 hover:text-accent-light transition-colors"
-                  >
-                    {{ expandedNotes.has(note.id) ? 'Mostrar menos' : 'Mostrar mais' }}
-                  </button>
-                </div>
-
-                <!-- Actions -->
-                <div class="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                <!-- Ações -->
+                <div class="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
                   <button @click="startEdit(note)" class="btn-ghost text-xs py-1 px-2">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
                   </button>
@@ -240,6 +259,22 @@
                   </button>
                 </div>
               </div>
+
+              <!-- Título da anotação -->
+              <h4 v-if="note.title" class="text-text-1 text-sm font-semibold leading-snug">{{ note.title }}</h4>
+
+              <!-- Conteúdo (largura total) -->
+              <p
+                class="text-text-1 text-sm leading-relaxed whitespace-pre-wrap"
+                :class="{ 'line-clamp-3': !expandedNotes.has(note.id) }"
+              >{{ note.content }}</p>
+              <button
+                v-if="note.content.length > 150"
+                @click="toggleExpand(note.id)"
+                class="text-accent text-xs hover:text-accent-light transition-colors"
+              >
+                {{ expandedNotes.has(note.id) ? 'Mostrar menos' : 'Mostrar mais' }}
+              </button>
             </div>
           </div>
         </div>
@@ -269,6 +304,7 @@ import { ref, reactive, watch, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useBooksStore } from '@/stores/books'
 import ProgressBar from '@/components/ProgressBar.vue'
+import StatusBadge from '@/components/StatusBadge.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -277,6 +313,7 @@ const store = useBooksStore()
 const activeTab = ref('annotations')
 const editingNote = ref(null)
 const expandedNotes = ref(new Set())
+const showInfo = ref(false)
 
 const tabs = [
   { id: 'annotations', label: 'Anotações por página' },
@@ -311,6 +348,7 @@ const form = reactive({
   pageNotes: []
 })
 
+let infoInitialized = false
 watch(book, (b) => {
   if (b) {
     form.title = b.title || ''
@@ -325,6 +363,12 @@ watch(book, (b) => {
     form.notes = b.notes || ''
     form.emoji = b.emoji || '📖'
     form.pageNotes = b.pageNotes ? JSON.parse(JSON.stringify(b.pageNotes)) : []
+
+    // Começa com os detalhes ocultos se o livro já estiver preenchido (só na 1.ª carga)
+    if (!infoInitialized) {
+      showInfo.value = !(b.title && b.title.trim())
+      infoInitialized = true
+    }
   }
 }, { immediate: true })
 
@@ -364,11 +408,11 @@ function save() {
 }
 
 function openNewNote() {
-  editingNote.value = { id: null, pages: '', type: 'nota', content: '' }
+  editingNote.value = { id: null, title: '', pages: '', type: 'nota', content: '' }
 }
 
 function startEdit(note) {
-  editingNote.value = { ...note }
+  editingNote.value = { title: '', ...note }
 }
 
 function saveNote() {
@@ -377,10 +421,11 @@ function saveNote() {
 
   if (n.id) {
     const idx = form.pageNotes.findIndex(x => x.id === n.id)
-    if (idx !== -1) form.pageNotes[idx] = { ...n }
+    if (idx !== -1) form.pageNotes[idx] = { ...n, title: n.title.trim(), pages: n.pages.trim(), content: n.content.trim() }
   } else {
     form.pageNotes.push({
       id: Date.now().toString(),
+      title: n.title.trim(),
       pages: n.pages.trim(),
       type: n.type,
       content: n.content.trim(),

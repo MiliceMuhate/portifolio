@@ -1,49 +1,42 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { db, auth } from '@/firebase/config'
-import {
-  collection, doc, addDoc, updateDoc, deleteDoc,
-  onSnapshot, query, orderBy, serverTimestamp
-} from 'firebase/firestore'
-
-const userCol = () => collection(db, `users/${auth.currentUser.uid}/books`)
+import { apiFetch } from '@/api/client'
 
 export const useBooksStore = defineStore('books', () => {
   const books = ref([])
   const loading = ref(false)
-  let unsubscribe = null
 
-  function subscribe() {
+  function sortByUpdatedAtDesc() {
+    books.value.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt))
+  }
+
+  async function subscribe() {
     loading.value = true
-    const q = query(userCol(), orderBy('updatedAt', 'desc'))
-    unsubscribe = onSnapshot(q, snap => {
-      books.value = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-      loading.value = false
-    })
+    books.value = await apiFetch('/api/books')
+    loading.value = false
   }
 
   function unsubscribeAll() {
-    if (unsubscribe) { unsubscribe(); unsubscribe = null }
     books.value = []
   }
 
   async function add(data) {
-    await addDoc(userCol(), {
-      ...data,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
-    })
+    const book = await apiFetch('/api/books', { method: 'POST', body: data })
+    books.value.unshift(book)
+    return book
   }
 
   async function update(id, data) {
-    await updateDoc(doc(db, `users/${auth.currentUser.uid}/books`, id), {
-      ...data,
-      updatedAt: serverTimestamp()
-    })
+    const book = await apiFetch(`/api/books/${id}`, { method: 'PATCH', body: data })
+    const index = books.value.findIndex(b => b.id === id)
+    if (index !== -1) books.value[index] = book
+    sortByUpdatedAtDesc()
+    return book
   }
 
   async function remove(id) {
-    await deleteDoc(doc(db, `users/${auth.currentUser.uid}/books`, id))
+    await apiFetch(`/api/books/${id}`, { method: 'DELETE' })
+    books.value = books.value.filter(b => b.id !== id)
   }
 
   function getById(id) {

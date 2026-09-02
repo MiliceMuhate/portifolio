@@ -1,51 +1,41 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { db, auth } from '@/firebase/config'
-import {
-  collection, doc, addDoc, updateDoc, deleteDoc,
-  onSnapshot, query, orderBy, serverTimestamp
-} from 'firebase/firestore'
-
-const userCol = () => collection(db, `users/${auth.currentUser.uid}/todoLists`)
+import { apiFetch } from '@/api/client'
 
 export const useTodosStore = defineStore('todos', () => {
   const lists = ref([])
   const loading = ref(false)
-  let unsubscribe = null
 
-  function subscribe() {
+  function sortByCreatedAtAsc() {
+    lists.value.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
+  }
+
+  async function subscribe() {
     loading.value = true
-    const q = query(userCol(), orderBy('createdAt', 'asc'))
-    unsubscribe = onSnapshot(q, snap => {
-      lists.value = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-      loading.value = false
-    })
+    lists.value = await apiFetch('/api/todos')
+    loading.value = false
   }
 
   function unsubscribeAll() {
-    if (unsubscribe) { unsubscribe(); unsubscribe = null }
     lists.value = []
   }
 
   async function addList(title) {
-    const ref = await addDoc(userCol(), {
-      title,
-      items: [],
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
-    })
-    return ref.id
+    const list = await apiFetch('/api/todos', { method: 'POST', body: { title } })
+    lists.value.push(list)
+    return list.id
   }
 
   async function updateList(id, data) {
-    await updateDoc(doc(db, `users/${auth.currentUser.uid}/todoLists`, id), {
-      ...data,
-      updatedAt: serverTimestamp()
-    })
+    const list = await apiFetch(`/api/todos/${id}`, { method: 'PATCH', body: data })
+    const index = lists.value.findIndex(l => l.id === id)
+    if (index !== -1) lists.value[index] = list
+    sortByCreatedAtAsc()
   }
 
   async function removeList(id) {
-    await deleteDoc(doc(db, `users/${auth.currentUser.uid}/todoLists`, id))
+    await apiFetch(`/api/todos/${id}`, { method: 'DELETE' })
+    lists.value = lists.value.filter(l => l.id !== id)
   }
 
   async function addItem(listId, text) {
