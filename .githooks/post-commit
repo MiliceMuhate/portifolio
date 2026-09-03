@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Auto-deploy: depois de cada commit em main, publica automaticamente no VPS
+# (git push producao main). Instalado via: git config core.hooksPath .githooks
+set -uo pipefail
+
+branch=$(git rev-parse --abbrev-ref HEAD)
+if [ "$branch" != "main" ]; then
+  exit 0
+fi
+
+if ! git remote get-url producao >/dev/null 2>&1; then
+  echo "[auto-deploy] remoto 'producao' não configurado — a saltar o deploy automático."
+  echo "[auto-deploy] configura com: git remote add producao ssh://utilizador@vps/home/utilizador/mytracker.git"
+  exit 0
+fi
+
+echo "[auto-deploy] a publicar em produção (git push producao main)..."
+if git push producao main; then
+  echo "[auto-deploy] publicado com sucesso."
+else
+  echo "[auto-deploy] FALHOU — o commit local ficou feito, mas não foi publicado."
+  echo "[auto-deploy] corre 'git push producao main' manualmente para veres o erro."
+fi
