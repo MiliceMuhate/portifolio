@@ -24,8 +24,10 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-mytracker}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-mytracker}
       FIREBASE_CREDENTIALS_PATH: /run/secrets/firebase-service-account.json
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost}
+      PDF_STORAGE_DIR: /data/pdfs
     volumes:
       - ./backend/firebase-service-account.json:/run/secrets/firebase-service-account.json:ro
+      - pdf_storage:/data/pdfs
 
   web:
     build:
@@ -41,3 +43,4 @@ services:
 
 volumes:
   postgres_data:
+  pdf_storage:

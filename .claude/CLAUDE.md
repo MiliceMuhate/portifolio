@@ -20,6 +20,14 @@ Deploy principal: `git push producao main` (sem GitHub — repositório "nu"
 no próprio VPS com hook `post-receive`; ver `deploy/setup-vps.sh` e
 `backend/README.md`).
 
+**Deploy automático a cada commit**: existe um hook local `.githooks/post-commit`
+(ativado via `git config core.hooksPath .githooks`, já configurado neste
+checkout) que faz `git push producao main` sozinho depois de qualquer commit
+no branch `main` — desde que o remoto `producao` esteja configurado. Ou
+seja: **fazer commit em `main` publica automaticamente em produção**. Se
+não for isso que se quer para um commit específico, committar noutro
+branch primeiro, ou remover/desativar o hook antes de committar.
+
 Backend (`backend/`, ver `backend/README.md` para o setup completo):
 ```bash
 alembic upgrade head                        # aplicar migrações

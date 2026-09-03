@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, Column, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 
@@ -37,6 +37,9 @@ class Book(Base):
     finish_date = Column(String, default="")
     notes = Column(Text, default="")
     page_notes = Column(json_column(), nullable=False, default=list)
+    has_pdf = Column(Boolean, nullable=False, default=False)
+    pdf_original_name = Column(String, nullable=True)
+    highlights = Column(json_column(), nullable=False, default=list)
     created_at = Column(DateTime(timezone=True), default=now, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=now, onupdate=now, nullable=False)
 

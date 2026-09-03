@@ -122,6 +122,32 @@
           </div>
         </div>
 
+        <!-- Ficheiro PDF -->
+        <div class="card space-y-3">
+          <label class="label">Ficheiro PDF</label>
+          <input
+            ref="pdfInput"
+            type="file"
+            accept="application/pdf"
+            class="hidden"
+            @change="onPdfSelected"
+          />
+          <div v-if="!book.hasPdf">
+            <button @click="pdfInput.click()" class="btn-secondary w-full justify-center" :disabled="uploadingPdf">
+              {{ uploadingPdf ? 'A carregar...' : 'Carregar PDF' }}
+            </button>
+          </div>
+          <div v-else class="space-y-2">
+            <p class="text-text-2 text-xs truncate" :title="book.pdfOriginalName">{{ book.pdfOriginalName }}</p>
+            <div class="flex gap-2">
+              <router-link :to="`/livros/${route.params.id}/ler`" class="btn-primary flex-1 justify-center text-xs">
+                Ler / Anotar
+              </router-link>
+              <button @click="removePdf" class="btn-ghost text-red-400 hover:bg-red-500/10 text-xs">Remover</button>
+            </div>
+          </div>
+        </div>
+
         <!-- Meta -->
         <div class="card text-xs text-text-3 space-y-1.5">
           <div class="flex justify-between">
@@ -313,6 +339,8 @@ const store = useBooksStore()
 const activeTab = ref('annotations')
 const editingNote = ref(null)
 const expandedNotes = ref(new Set())
+const pdfInput = ref(null)
+const uploadingPdf = ref(false)
 const showInfo = ref(false)
 
 const tabs = [
@@ -452,6 +480,26 @@ function toggleExpand(id) {
 function setRating(r) {
   form.rating = form.rating === r ? 0 : r
   save()
+}
+
+async function onPdfSelected(e) {
+  const file = e.target.files[0]
+  if (!file) return
+  uploadingPdf.value = true
+  try {
+    await store.uploadPdf(route.params.id, file)
+  } catch (err) {
+    alert(err.message || 'Erro ao carregar o PDF')
+  } finally {
+    uploadingPdf.value = false
+    e.target.value = ''
+  }
+}
+
+async function removePdf() {
+  if (confirm('Remover o PDF deste livro?')) {
+    await store.removePdf(route.params.id)
+  }
 }
 
 async function confirmDelete() {

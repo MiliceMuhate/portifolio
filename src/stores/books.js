@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { apiFetch } from '@/api/client'
+import { apiFetch, apiUpload } from '@/api/client'
 
 export const useBooksStore = defineStore('books', () => {
   const books = ref([])
@@ -43,5 +43,19 @@ export const useBooksStore = defineStore('books', () => {
     return books.value.find(b => b.id === id)
   }
 
-  return { books, loading, subscribe, unsubscribeAll, add, update, remove, getById }
+  async function uploadPdf(id, file) {
+    const book = await apiUpload(`/api/books/${id}/pdf`, file)
+    const index = books.value.findIndex(b => b.id === id)
+    if (index !== -1) books.value[index] = book
+    return book
+  }
+
+  async function removePdf(id) {
+    const book = await apiFetch(`/api/books/${id}/pdf`, { method: 'DELETE' })
+    const index = books.value.findIndex(b => b.id === id)
+    if (index !== -1) books.value[index] = book
+    return book
+  }
+
+  return { books, loading, subscribe, unsubscribeAll, add, update, remove, getById, uploadPdf, removePdf }
 })

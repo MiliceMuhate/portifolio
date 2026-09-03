@@ -24,6 +24,7 @@ class BookBase(CamelModel):
     finish_date: str = ""
     notes: str = ""
     page_notes: list[dict[str, Any]] = []
+    highlights: list[dict[str, Any]] = []
 
 
 class BookCreate(BookBase):
@@ -43,10 +44,13 @@ class BookUpdate(CamelModel):
     finish_date: Optional[str] = None
     notes: Optional[str] = None
     page_notes: Optional[list[dict[str, Any]]] = None
+    highlights: Optional[list[dict[str, Any]]] = None
 
 
 class BookRead(BookBase):
     id: str
+    has_pdf: bool = False
+    pdf_original_name: Optional[str] = None
     created_at: datetime
     updated_at: datetime
 

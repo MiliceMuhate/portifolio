@@ -74,3 +74,4 @@ backend/__pycache__/
 backend/**/__pycache__/
 backend/*.db
 backend/firebase-service-account.json
+backend/pdf_storage/

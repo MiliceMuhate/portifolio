@@ -40,6 +40,11 @@ const routes = [
         component: () => import('@/views/BookDetail.vue')
       },
       {
+        path: 'livros/:id/ler',
+        name: 'BookReader',
+        component: () => import('@/views/BookReader.vue')
+      },
+      {
         path: 'estudos',
         name: 'Studies',
         component: () => import('@/views/Studies.vue')
