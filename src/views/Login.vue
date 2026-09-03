@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen bg-base-0 flex items-center justify-center p-4">
+  <div class="min-h-screen bg-gradient-to-br from-accent/5 via-base-0 to-purple-100/60 flex items-center justify-center p-4">
     <div class="w-full max-w-sm">
       <!-- Logo -->
       <div class="text-center mb-8">
@@ -38,7 +38,7 @@
             />
           </div>
 
-          <div v-if="authStore.error" class="text-red-400 text-sm bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
+          <div v-if="authStore.error" class="text-red-600 text-sm bg-red-50 border border-red-200 rounded-lg px-3 py-2">
             {{ authStore.error }}
           </div>
 

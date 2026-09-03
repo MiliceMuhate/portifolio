@@ -23,8 +23,8 @@ const props = defineProps({
 })
 
 const color = computed(() => {
-  if (props.value >= 80) return 'text-green-400'
-  if (props.value >= 40) return 'text-yellow-400'
+  if (props.value >= 80) return 'text-green-600'
+  if (props.value >= 40) return 'text-amber-600'
   return 'text-text-3'
 })
 

@@ -46,7 +46,7 @@
             class="text-text-1 text-sm font-semibold hover:text-accent transition-colors"
           >{{ group.project.title }}</router-link>
           <span v-else-if="!group.projectId" class="text-text-2 text-sm font-semibold">Sem projeto</span>
-          <span v-else class="text-yellow-400 text-sm font-semibold">ID: {{ group.projectId }}</span>
+          <span v-else class="text-amber-600 text-sm font-semibold">ID: {{ group.projectId }}</span>
           <div class="flex-1 h-px bg-border"></div>
           <span class="text-text-3 text-xs shrink-0">{{ group.lists.length }} lista{{ group.lists.length !== 1 ? 's' : '' }}</span>
         </div>

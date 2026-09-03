@@ -6,7 +6,7 @@
         Voltar
       </button>
       <h1 class="flex-1 text-xl font-bold text-text-1 truncate">{{ form.title }}</h1>
-      <button @click="confirmDelete" class="btn-ghost text-red-400 hover:text-red-300 hover:bg-red-500/10">
+      <button @click="confirmDelete" class="btn-ghost text-red-500 hover:text-red-600 hover:bg-red-500/10">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
         Eliminar
       </button>
@@ -224,7 +224,7 @@
                       <button @click="startEditNote(note)" class="btn-ghost text-xs py-1 px-2">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
                       </button>
-                      <button @click="deleteNote(note.id)" class="btn-ghost text-xs py-1 px-2 text-red-400 hover:bg-red-500/10">
+                      <button @click="deleteNote(note.id)" class="btn-ghost text-xs py-1 px-2 text-red-500 hover:bg-red-500/10">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                       </button>
                     </div>
@@ -327,11 +327,11 @@ const noteTypes = [
 
 function noteTypeConfig(type) {
   const map = {
-    'nota':     { label: 'Nota',     class: 'bg-purple-500/15 text-purple-400' },
-    'citação':  { label: 'Citação',  class: 'bg-yellow-500/15 text-yellow-400' },
-    'resumo':   { label: 'Resumo',   class: 'bg-blue-500/15 text-blue-400' },
-    'dúvida':   { label: 'Dúvida',   class: 'bg-red-500/15 text-red-400' },
-    'destaque': { label: 'Destaque', class: 'bg-green-500/15 text-green-400' },
+    'nota':     { label: 'Nota',     class: 'bg-purple-100 text-purple-700' },
+    'citação':  { label: 'Citação',  class: 'bg-yellow-100 text-yellow-700' },
+    'resumo':   { label: 'Resumo',   class: 'bg-blue-100 text-blue-700' },
+    'dúvida':   { label: 'Dúvida',   class: 'bg-red-100 text-red-700' },
+    'destaque': { label: 'Destaque', class: 'bg-green-100 text-green-700' },
   }
   return map[type] || map['nota']
 }

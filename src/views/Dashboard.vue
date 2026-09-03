@@ -146,7 +146,7 @@
               <p class="text-text-1 text-sm font-medium">{{ list.title }}</p>
               <p class="text-text-3 text-xs mt-0.5">{{ list.pending }} pendente{{ list.pending > 1 ? 's' : '' }}</p>
             </div>
-            <span class="text-red-400 text-xs font-medium bg-red-500/10 px-2 py-0.5 rounded-full">{{ list.pending }}</span>
+            <span class="text-red-600 text-xs font-medium bg-red-100 px-2 py-0.5 rounded-full">{{ list.pending }}</span>
           </router-link>
         </div>
       </div>
@@ -231,17 +231,17 @@ const stats = computed(() => [
   {
     label: 'Livros', value: booksStore.books.length,
     sub: `${booksStore.books.filter(b => b.status === 'lendo').length} a ler`,
-    icon: IconBook, iconBg: 'bg-cyan-500/10', iconColor: 'text-cyan-400'
+    icon: IconBook, iconBg: 'bg-cyan-100', iconColor: 'text-cyan-600'
   },
   {
     label: 'Estudos', value: studiesStore.studies.length,
     sub: `${studiesStore.studies.filter(s => s.status === 'estudando').length} ativos`,
-    icon: IconAcademic, iconBg: 'bg-amber-500/10', iconColor: 'text-amber-400'
+    icon: IconAcademic, iconBg: 'bg-amber-100', iconColor: 'text-amber-600'
   },
   {
     label: 'To-dos', value: totalPending.value,
     sub: `em ${todosStore.lists.length} lista${todosStore.lists.length !== 1 ? 's' : ''}`,
-    icon: IconCheck, iconBg: 'bg-red-500/10', iconColor: 'text-red-400'
+    icon: IconCheck, iconBg: 'bg-red-100', iconColor: 'text-red-600'
   }
 ])
 </script>

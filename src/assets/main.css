@@ -5,32 +5,18 @@
 @tailwind utilities;
 
 @layer base {
-  /* Tema escuro (padrão) — valores em canais RGB para suportar opacidade (bg-accent/15 etc.) */
+  /* Tema claro — valores em canais RGB para suportar opacidade (bg-accent/15 etc.) */
   :root {
-    --base-0: 6 7 13;
-    --base-1: 13 15 26;
-    --base-2: 18 20 32;
-    --base-3: 26 29 46;
-    --base-4: 36 39 64;
-    --base-5: 46 50 84;
-    --border: 42 45 69;
-    --text-1: 238 238 240;
-    --text-2: 139 143 168;
-    --text-3: 85 88 117;
-  }
-
-  /* Tema claro */
-  :root.light {
-    --base-0: 236 238 243;
+    --base-0: 250 250 252;
     --base-1: 255 255 255;
-    --base-2: 241 243 247;
+    --base-2: 246 247 250;
     --base-3: 255 255 255;
-    --base-4: 231 234 241;
-    --base-5: 221 225 234;
-    --border: 224 227 235;
-    --text-1: 26 29 46;
-    --text-2: 91 96 114;
-    --text-3: 148 153 171;
+    --base-4: 241 242 247;
+    --base-5: 231 233 240;
+    --border: 228 230 237;
+    --text-1: 24 24 34;
+    --text-2: 100 103 122;
+    --text-3: 156 159 176;
   }
 
   * {
@@ -82,11 +68,11 @@
   }
 
   .card {
-    @apply bg-base-3 border border-border rounded-xl p-5 transition-all duration-200;
+    @apply bg-base-3 border border-border rounded-2xl p-5 shadow-sm transition-all duration-200;
   }
 
   .card-hover {
-    @apply card hover:border-accent/40 hover:bg-base-4 cursor-pointer;
+    @apply card hover:border-accent/30 hover:shadow-md cursor-pointer;
   }
 
   .input {

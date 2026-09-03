@@ -1,5 +1,5 @@
 <template>
-  <div v-if="book" class="max-w-5xl space-y-5">
+  <div v-if="book" class="max-w-6xl space-y-5">
     <!-- Header -->
     <div class="flex items-center gap-2 sm:gap-4">
       <button @click="router.back()" class="btn-ghost shrink-0">
@@ -16,7 +16,7 @@
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
         <span class="hidden sm:inline">Detalhes</span>
       </button>
-      <button @click="confirmDelete" class="btn-ghost text-red-400 hover:text-red-300 hover:bg-red-500/10 shrink-0">
+      <button @click="confirmDelete" class="btn-ghost text-red-500 hover:text-red-600 hover:bg-red-500/10 shrink-0">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
         <span class="hidden sm:inline">Eliminar</span>
       </button>
@@ -37,13 +37,16 @@
         class="text-text-3 text-xs shrink-0 hidden md:inline"
       >{{ readingProgress }}% · p.{{ form.currentPage }}/{{ form.totalPages }}</span>
       <div v-if="form.status === 'lido' && form.rating" class="hidden sm:flex gap-0.5 shrink-0">
-        <span v-for="i in form.rating" :key="i" class="text-yellow-400 text-xs">★</span>
+        <span v-for="i in form.rating" :key="i" class="text-amber-500 text-xs">★</span>
       </div>
     </div>
 
-    <div :class="showInfo ? 'grid grid-cols-1 md:grid-cols-3 gap-5' : ''">
+    <div
+      class="grid grid-cols-1 gap-5"
+      :class="showInfo ? 'lg:grid-cols-[280px_1fr_320px]' : 'lg:grid-cols-[1fr_320px]'"
+    >
 
-      <!-- Left sidebar -->
+      <!-- Left sidebar: detalhes do livro -->
       <div v-if="showInfo" class="space-y-4">
         <!-- Cover + title -->
         <div class="card flex flex-col items-center text-center gap-3 py-6">
@@ -105,7 +108,7 @@
                 v-for="i in 5" :key="i"
                 @click="setRating(i)"
                 class="text-2xl transition-transform hover:scale-110"
-                :class="i <= form.rating ? 'text-yellow-400' : 'text-text-3'"
+                :class="i <= form.rating ? 'text-amber-500' : 'text-text-3'"
               >★</button>
             </div>
           </div>
@@ -143,7 +146,7 @@
               <router-link :to="`/livros/${route.params.id}/ler`" class="btn-primary flex-1 justify-center text-xs">
                 Ler / Anotar
               </router-link>
-              <button @click="removePdf" class="btn-ghost text-red-400 hover:bg-red-500/10 text-xs">Remover</button>
+              <button @click="removePdf" class="btn-ghost text-red-500 hover:bg-red-500/10 text-xs">Remover</button>
             </div>
           </div>
         </div>
@@ -165,156 +168,137 @@
         </div>
       </div>
 
-      <!-- Main: tabs -->
-      <div :class="showInfo ? 'md:col-span-2 space-y-4' : 'space-y-4'">
-        <!-- Tabs -->
-        <div class="flex gap-1 bg-base-2 p-1 rounded-lg w-fit max-w-full overflow-x-auto">
-          <button
-            v-for="tab in tabs" :key="tab.id"
-            @click="activeTab = tab.id"
-            class="px-4 py-1.5 rounded-md text-sm font-medium transition-all duration-150 flex items-center gap-2 shrink-0 whitespace-nowrap"
-            :class="activeTab === tab.id ? 'bg-base-4 text-text-1' : 'text-text-3 hover:text-text-2'"
-          >
-            {{ tab.label }}
-            <span v-if="tab.id === 'annotations' && form.pageNotes.length"
-              class="text-xs px-1.5 py-0.5 rounded-full"
-              :class="activeTab === 'annotations' ? 'bg-accent/30 text-accent' : 'bg-base-5 text-text-3'"
-            >{{ form.pageNotes.length }}</span>
+      <!-- Main: notas gerais -->
+      <div class="card space-y-3">
+        <label class="label">Notas gerais</label>
+        <p class="text-text-3 text-xs">Resumo geral, impressões, aprendizagens...</p>
+        <textarea
+          v-model="form.notes"
+          @input="save"
+          class="input resize-none font-mono text-sm leading-relaxed w-full"
+          rows="20"
+          placeholder="Escreve aqui as tuas notas gerais sobre o livro..."
+        />
+      </div>
+
+      <!-- Painel lateral: anotações por página (sempre visível) -->
+      <div class="space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="section-title text-sm">
+            Anotações
+            <span v-if="form.pageNotes.length" class="text-xs px-1.5 py-0.5 rounded-full bg-accent/15 text-accent ml-1">{{ form.pageNotes.length }}</span>
+          </h3>
+          <button @click="openNewNote" class="btn-primary text-xs py-1.5 px-3">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+            Nova
           </button>
         </div>
 
-        <!-- TAB: Anotações por página -->
-        <div v-if="activeTab === 'annotations'" class="space-y-3">
-          <!-- Add button -->
-          <div class="flex items-center justify-between">
-            <p class="text-text-3 text-xs">
-              {{ sortedNotes.length === 0 ? 'Nenhuma anotação ainda' : `${sortedNotes.length} anotaç${sortedNotes.length === 1 ? 'ão' : 'ões'} · ordenadas por página` }}
-            </p>
-            <button @click="openNewNote" class="btn-primary text-xs py-1.5 px-3">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-              Nova anotação
-            </button>
+        <!-- New / Edit form -->
+        <div v-if="editingNote !== null" class="card border-accent/40 space-y-3">
+          <h3 class="text-text-1 text-sm font-medium">
+            {{ editingNote.id ? 'Editar anotação' : 'Nova anotação' }}
+          </h3>
+          <div>
+            <label class="label">Título</label>
+            <input
+              v-model="editingNote.title"
+              class="input"
+              placeholder="Ex: Definição de recursão (opcional)"
+              autofocus
+            />
           </div>
-
-          <!-- New / Edit form -->
-          <div v-if="editingNote !== null" class="card border-accent/40 space-y-3">
-            <h3 class="text-text-1 text-sm font-medium">
-              {{ editingNote.id ? 'Editar anotação' : 'Nova anotação' }}
-            </h3>
-            <div>
-              <label class="label">Título</label>
-              <input
-                v-model="editingNote.title"
-                class="input"
-                placeholder="Ex: Definição de recursão (opcional)"
-                autofocus
-              />
-            </div>
-            <div class="grid grid-cols-2 gap-3">
-              <div>
-                <label class="label">Página(s) *</label>
-                <input
-                  v-model="editingNote.pages"
-                  class="input"
-                  placeholder="Ex: 42  ou  10-25"
-                />
-                <p class="text-text-3 text-xs mt-1">Página única ou intervalo (ex: 10-25)</p>
-              </div>
-              <div>
-                <label class="label">Tipo</label>
-                <select v-model="editingNote.type" class="input">
-                  <option v-for="t in noteTypes" :key="t.value" :value="t.value">{{ t.label }}</option>
-                </select>
-              </div>
-            </div>
-            <div>
-              <label class="label">Conteúdo *</label>
-              <textarea
-                v-model="editingNote.content"
-                class="input resize-none leading-relaxed"
-                rows="5"
-                placeholder="Escreve a tua anotação, citação, resumo..."
-              />
-            </div>
-            <div class="flex gap-2 justify-end">
-              <button @click="editingNote = null" class="btn-secondary text-xs py-1.5">Cancelar</button>
-              <button
-                @click="saveNote"
-                class="btn-primary text-xs py-1.5"
-                :disabled="!editingNote.pages.trim() || !editingNote.content.trim()"
-              >
-                {{ editingNote.id ? 'Guardar' : 'Adicionar' }}
-              </button>
-            </div>
+          <div>
+            <label class="label">Página(s) *</label>
+            <input
+              v-model="editingNote.pages"
+              class="input"
+              placeholder="Ex: 42  ou  10-25"
+            />
+            <p class="text-text-3 text-xs mt-1">Página única ou intervalo (ex: 10-25)</p>
           </div>
-
-          <!-- Empty state -->
-          <div v-if="sortedNotes.length === 0 && editingNote === null" class="card text-center py-10">
-            <div class="text-3xl mb-2">📝</div>
-            <p class="text-text-2 text-sm">Começa a anotar o que leres</p>
-            <p class="text-text-3 text-xs mt-1">Cita, resume ou anota dúvidas página a página</p>
+          <div>
+            <label class="label">Tipo</label>
+            <select v-model="editingNote.type" class="input">
+              <option v-for="t in noteTypes" :key="t.value" :value="t.value">{{ t.label }}</option>
+            </select>
           </div>
-
-          <!-- Notes list -->
-          <div v-else class="space-y-2">
-            <div
-              v-for="note in sortedNotes"
-              :key="note.id"
-              class="card group space-y-2"
+          <div>
+            <label class="label">Conteúdo *</label>
+            <textarea
+              v-model="editingNote.content"
+              class="input resize-none leading-relaxed"
+              rows="5"
+              placeholder="Escreve a tua anotação, citação, resumo..."
+            />
+          </div>
+          <div class="flex gap-2 justify-end">
+            <button @click="editingNote = null" class="btn-secondary text-xs py-1.5">Cancelar</button>
+            <button
+              @click="saveNote"
+              class="btn-primary text-xs py-1.5"
+              :disabled="!editingNote.pages.trim() || !editingNote.content.trim()"
             >
-              <!-- Cabeçalho: metadados + ações -->
-              <div class="flex items-start justify-between gap-3">
-                <div class="flex flex-wrap items-center gap-2 min-w-0">
-                  <span class="text-xs font-mono font-semibold px-2 py-0.5 rounded-md bg-base-5 text-text-2 leading-none shrink-0">
-                    p. {{ note.pages }}
-                  </span>
-                  <span
-                    class="text-xs px-2 py-0.5 rounded-full font-medium shrink-0"
-                    :class="noteTypeConfig(note.type).class"
-                  >{{ noteTypeConfig(note.type).label }}</span>
-                  <span class="text-text-3 text-xs shrink-0">{{ formatDate(note.createdAt) }}</span>
-                </div>
-
-                <!-- Ações -->
-                <div class="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
-                  <button @click="startEdit(note)" class="btn-ghost text-xs py-1 px-2">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
-                  </button>
-                  <button @click="deleteNote(note.id)" class="btn-ghost text-xs py-1 px-2 text-red-400 hover:bg-red-500/10">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                  </button>
-                </div>
-              </div>
-
-              <!-- Título da anotação -->
-              <h4 v-if="note.title" class="text-text-1 text-sm font-semibold leading-snug">{{ note.title }}</h4>
-
-              <!-- Conteúdo (largura total) -->
-              <p
-                class="text-text-1 text-sm leading-relaxed whitespace-pre-wrap"
-                :class="{ 'line-clamp-3': !expandedNotes.has(note.id) }"
-              >{{ note.content }}</p>
-              <button
-                v-if="note.content.length > 150"
-                @click="toggleExpand(note.id)"
-                class="text-accent text-xs hover:text-accent-light transition-colors"
-              >
-                {{ expandedNotes.has(note.id) ? 'Mostrar menos' : 'Mostrar mais' }}
-              </button>
-            </div>
+              {{ editingNote.id ? 'Guardar' : 'Adicionar' }}
+            </button>
           </div>
         </div>
 
-        <!-- TAB: Notas gerais -->
-        <div v-if="activeTab === 'general'" class="space-y-3">
-          <p class="text-text-3 text-xs">Resumo geral, impressões, aprendizagens...</p>
-          <textarea
-            v-model="form.notes"
-            @input="save"
-            class="input resize-none font-mono text-sm leading-relaxed w-full"
-            rows="20"
-            placeholder="Escreve aqui as tuas notas gerais sobre o livro..."
-          />
+        <!-- Empty state -->
+        <div v-if="sortedNotes.length === 0 && editingNote === null" class="card text-center py-10">
+          <div class="text-3xl mb-2">📝</div>
+          <p class="text-text-2 text-sm">Começa a anotar o que leres</p>
+          <p class="text-text-3 text-xs mt-1">Cita, resume ou anota dúvidas página a página</p>
+        </div>
+
+        <!-- Notes list -->
+        <div v-else class="space-y-2">
+          <div
+            v-for="note in sortedNotes"
+            :key="note.id"
+            class="card group space-y-2"
+          >
+            <!-- Cabeçalho: metadados + ações -->
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                <span class="text-xs font-mono font-semibold px-2 py-0.5 rounded-md bg-base-5 text-text-2 leading-none shrink-0">
+                  p. {{ note.pages }}
+                </span>
+                <span
+                  class="text-xs px-2 py-0.5 rounded-full font-medium shrink-0"
+                  :class="noteTypeConfig(note.type).class"
+                >{{ noteTypeConfig(note.type).label }}</span>
+              </div>
+
+              <!-- Ações -->
+              <div class="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
+                <button @click="startEdit(note)" class="btn-ghost text-xs py-1 px-1.5">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                </button>
+                <button @click="deleteNote(note.id)" class="btn-ghost text-xs py-1 px-1.5 text-red-500 hover:bg-red-500/10">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <p class="text-text-3 text-xs">{{ formatDate(note.createdAt) }}</p>
+
+            <!-- Título da anotação -->
+            <h4 v-if="note.title" class="text-text-1 text-sm font-semibold leading-snug">{{ note.title }}</h4>
+
+            <!-- Conteúdo -->
+            <p
+              class="text-text-1 text-sm leading-relaxed whitespace-pre-wrap"
+              :class="{ 'line-clamp-3': !expandedNotes.has(note.id) }"
+            >{{ note.content }}</p>
+            <button
+              v-if="note.content.length > 150"
+              @click="toggleExpand(note.id)"
+              class="text-accent text-xs hover:text-accent-light transition-colors"
+            >
+              {{ expandedNotes.has(note.id) ? 'Mostrar menos' : 'Mostrar mais' }}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -336,17 +320,11 @@ const route = useRoute()
 const router = useRouter()
 const store = useBooksStore()
 
-const activeTab = ref('annotations')
 const editingNote = ref(null)
 const expandedNotes = ref(new Set())
 const pdfInput = ref(null)
 const uploadingPdf = ref(false)
 const showInfo = ref(false)
-
-const tabs = [
-  { id: 'annotations', label: 'Anotações por página' },
-  { id: 'general', label: 'Notas gerais' },
-]
 
 const noteTypes = [
   { value: 'nota',    label: 'Nota' },
@@ -358,11 +336,11 @@ const noteTypes = [
 
 function noteTypeConfig(type) {
   const map = {
-    'nota':     { label: 'Nota',     class: 'bg-purple-500/15 text-purple-400' },
-    'citação':  { label: 'Citação',  class: 'bg-yellow-500/15 text-yellow-400' },
-    'resumo':   { label: 'Resumo',   class: 'bg-blue-500/15 text-blue-400' },
-    'dúvida':   { label: 'Dúvida',   class: 'bg-red-500/15 text-red-400' },
-    'destaque': { label: 'Destaque', class: 'bg-green-500/15 text-green-400' },
+    'nota':     { label: 'Nota',     class: 'bg-purple-100 text-purple-700' },
+    'citação':  { label: 'Citação',  class: 'bg-yellow-100 text-yellow-700' },
+    'resumo':   { label: 'Resumo',   class: 'bg-blue-100 text-blue-700' },
+    'dúvida':   { label: 'Dúvida',   class: 'bg-red-100 text-red-700' },
+    'destaque': { label: 'Destaque', class: 'bg-green-100 text-green-700' },
   }
   return map[type] || map['nota']
 }

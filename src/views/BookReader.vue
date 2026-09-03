@@ -44,7 +44,7 @@
     <div class="flex-1 flex overflow-hidden">
       <div class="flex-1 overflow-auto flex justify-center p-6">
         <div v-if="loading" class="text-text-3 text-sm py-20">A carregar PDF...</div>
-        <div v-else-if="error" class="text-red-400 text-sm py-20">{{ error }}</div>
+        <div v-else-if="error" class="text-red-500 text-sm py-20">{{ error }}</div>
         <PdfPage
           v-else-if="pdfDoc"
           :pdf-doc="pdfDoc"
@@ -94,7 +94,7 @@
           />
         </div>
         <div class="flex gap-2 justify-end">
-          <button @click="deleteHighlight(activeHighlight)" class="btn-ghost text-red-400 hover:bg-red-500/10 text-xs">Apagar</button>
+          <button @click="deleteHighlight(activeHighlight)" class="btn-ghost text-red-500 hover:bg-red-500/10 text-xs">Apagar</button>
           <button @click="saveActiveHighlight" class="btn-primary text-xs">Guardar</button>
         </div>
       </div>

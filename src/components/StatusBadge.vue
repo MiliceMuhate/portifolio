@@ -15,16 +15,16 @@ const props = defineProps({
 
 const statusConfigs = {
   // Projects
-  em_andamento: { label: 'Em andamento', class: 'bg-yellow-500/15 text-yellow-400', dot: 'bg-yellow-400' },
-  concluido:    { label: 'Concluído',    class: 'bg-green-500/15 text-green-400',  dot: 'bg-green-400' },
-  pausado:      { label: 'Pausado',      class: 'bg-gray-500/15 text-gray-400',   dot: 'bg-gray-400' },
-  nao_iniciado: { label: 'Não iniciado', class: 'bg-blue-500/15 text-blue-400',   dot: 'bg-blue-400' },
+  em_andamento: { label: 'Em andamento', class: 'bg-yellow-100 text-yellow-700', dot: 'bg-yellow-500' },
+  concluido:    { label: 'Concluído',    class: 'bg-green-100 text-green-700',  dot: 'bg-green-500' },
+  pausado:      { label: 'Pausado',      class: 'bg-gray-100 text-gray-600',   dot: 'bg-gray-400' },
+  nao_iniciado: { label: 'Não iniciado', class: 'bg-blue-100 text-blue-700',   dot: 'bg-blue-500' },
   // Books
-  lendo:        { label: 'Lendo',        class: 'bg-cyan-500/15 text-cyan-400',   dot: 'bg-cyan-400' },
-  lido:         { label: 'Lido',         class: 'bg-green-500/15 text-green-400', dot: 'bg-green-400' },
-  quero_ler:    { label: 'Quero ler',    class: 'bg-purple-500/15 text-purple-400', dot: 'bg-purple-400' },
+  lendo:        { label: 'Lendo',        class: 'bg-cyan-100 text-cyan-700',   dot: 'bg-cyan-500' },
+  lido:         { label: 'Lido',         class: 'bg-green-100 text-green-700', dot: 'bg-green-500' },
+  quero_ler:    { label: 'Quero ler',    class: 'bg-purple-100 text-purple-700', dot: 'bg-purple-500' },
   // Studies
-  estudando:    { label: 'Estudando',    class: 'bg-amber-500/15 text-amber-400', dot: 'bg-amber-400' },
+  estudando:    { label: 'Estudando',    class: 'bg-amber-100 text-amber-700', dot: 'bg-amber-500' },
 }
 
 const config = computed(() =>

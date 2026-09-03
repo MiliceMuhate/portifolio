@@ -9,7 +9,7 @@
       <div class="flex-1 min-w-0">
         <h1 class="text-xl font-bold text-text-1 truncate">{{ form.title || 'Sem nome' }}</h1>
       </div>
-      <button @click="confirmDelete" class="btn-ghost text-red-400 hover:text-red-300 hover:bg-red-500/10">
+      <button @click="confirmDelete" class="btn-ghost text-red-500 hover:text-red-600 hover:bg-red-500/10">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
         Eliminar
       </button>
@@ -82,7 +82,7 @@
             <div v-for="list in projectTodos" :key="list.id" class="rounded-lg bg-base-2 p-3 space-y-2">
               <div class="flex items-center justify-between">
                 <span class="text-text-1 text-sm font-medium">{{ list.title }}</span>
-                <span class="text-xs" :class="isListComplete(list) ? 'text-green-400' : 'text-text-3'">
+                <span class="text-xs" :class="isListComplete(list) ? 'text-green-600' : 'text-text-3'">
                   {{ (list.items || []).filter(i => i.done).length }}/{{ (list.items || []).length }}
                 </span>
               </div>
