@@ -142,20 +142,15 @@
           </div>
           <div v-else class="space-y-2">
             <p class="text-text-2 text-xs truncate" :title="book.pdfOriginalName">{{ book.pdfOriginalName }}</p>
-            <div class="flex gap-2">
-              <router-link :to="`/livros/${route.params.id}/ler`" class="btn-primary flex-1 justify-center text-xs">
-                Ler / Anotar
-              </router-link>
-              <button @click="removePdf" class="btn-ghost text-red-500 hover:bg-red-500/10 text-xs">Remover</button>
-            </div>
+            <button @click="removePdf" class="btn-ghost text-red-500 hover:bg-red-500/10 text-xs w-full justify-center">Remover PDF</button>
           </div>
         </div>
 
         <!-- Meta -->
         <div class="card text-xs text-text-3 space-y-1.5">
           <div class="flex justify-between">
-            <span>Anotações</span>
-            <span class="text-text-2 font-medium">{{ form.pageNotes.length }}</span>
+            <span>{{ book.hasPdf ? 'Marcações' : 'Anotações' }}</span>
+            <span class="text-text-2 font-medium">{{ book.hasPdf ? (book.highlights || []).length : form.pageNotes.length }}</span>
           </div>
           <div class="flex justify-between">
             <span>Adicionado</span>
@@ -168,8 +163,55 @@
         </div>
       </div>
 
-      <!-- Main: notas gerais -->
-      <div class="card space-y-3">
+      <!-- Main: leitor de PDF (se houver ficheiro) ou notas gerais -->
+      <div v-if="book.hasPdf" class="card p-0 overflow-hidden flex flex-col">
+        <!-- Toolbar do leitor -->
+        <div class="flex items-center gap-2 px-3 py-2 border-b border-border shrink-0">
+          <button @click="zoomOut" class="btn-ghost px-2 py-1">−</button>
+          <span class="text-text-3 text-xs w-10 text-center shrink-0">{{ Math.round(scale * 100) }}%</span>
+          <button @click="zoomIn" class="btn-ghost px-2 py-1">+</button>
+          <div class="flex-1"></div>
+          <button @click="prevPage" class="btn-ghost px-2 py-1" :disabled="currentPage <= 1">‹</button>
+          <input
+            type="number"
+            v-model.number="pageInput"
+            @change="goToPage(pageInput)"
+            class="input w-14 text-center py-1 shrink-0"
+          />
+          <span class="text-text-3 text-xs shrink-0">/ {{ pdfDoc?.numPages || '…' }}</span>
+          <button @click="nextPage" class="btn-ghost px-2 py-1" :disabled="!pdfDoc || currentPage >= pdfDoc.numPages">›</button>
+        </div>
+
+        <!-- Barra de seleção pendente -->
+        <div v-if="pendingSelection" class="flex items-center gap-2 px-3 py-2 bg-base-2 border-b border-accent/30 shrink-0">
+          <span class="text-text-2 text-xs truncate flex-1">Marcar: "{{ pendingSelection.text }}"</span>
+          <button
+            v-for="c in HIGHLIGHT_COLORS" :key="c"
+            @click="confirmHighlight(c)"
+            class="w-5 h-5 rounded-full border border-border hover:scale-110 transition-transform"
+            :class="swatchClass(c)"
+            :title="c"
+          />
+          <button @click="pendingSelection = null" class="btn-ghost text-xs py-1">Cancelar</button>
+        </div>
+
+        <!-- Corpo do leitor -->
+        <div class="flex justify-center p-6 bg-base-2 overflow-auto" style="max-height: 75vh;">
+          <div v-if="pdfLoading" class="text-text-3 text-sm py-20">A carregar PDF...</div>
+          <div v-else-if="pdfError" class="text-red-500 text-sm py-20">{{ pdfError }}</div>
+          <PdfPage
+            v-else-if="pdfDoc"
+            :pdf-doc="pdfDoc"
+            :page-number="currentPage"
+            :scale="scale"
+            :highlights="highlightsForCurrentPage"
+            @highlight-request="onHighlightRequest"
+            @highlight-click="onHighlightClick"
+          />
+        </div>
+      </div>
+
+      <div v-else class="card space-y-3">
         <label class="label">Notas gerais</label>
         <p class="text-text-3 text-xs">Resumo geral, impressões, aprendizagens...</p>
         <textarea
@@ -181,124 +223,166 @@
         />
       </div>
 
-      <!-- Painel lateral: anotações por página (sempre visível) -->
+      <!-- Painel lateral: marcações do PDF, ou anotações por página -->
       <div class="space-y-3">
-        <div class="flex items-center justify-between">
+        <template v-if="book.hasPdf">
           <h3 class="section-title text-sm">
-            Anotações
-            <span v-if="form.pageNotes.length" class="text-xs px-1.5 py-0.5 rounded-full bg-accent/15 text-accent ml-1">{{ form.pageNotes.length }}</span>
+            Marcações
+            <span v-if="(book.highlights || []).length" class="text-xs px-1.5 py-0.5 rounded-full bg-accent/15 text-accent ml-1">{{ book.highlights.length }}</span>
           </h3>
-          <button @click="openNewNote" class="btn-primary text-xs py-1.5 px-3">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-            Nova
-          </button>
-        </div>
-
-        <!-- New / Edit form -->
-        <div v-if="editingNote !== null" class="card border-accent/40 space-y-3">
-          <h3 class="text-text-1 text-sm font-medium">
-            {{ editingNote.id ? 'Editar anotação' : 'Nova anotação' }}
-          </h3>
-          <div>
-            <label class="label">Título</label>
-            <input
-              v-model="editingNote.title"
-              class="input"
-              placeholder="Ex: Definição de recursão (opcional)"
-              autofocus
-            />
-          </div>
-          <div>
-            <label class="label">Página(s) *</label>
-            <input
-              v-model="editingNote.pages"
-              class="input"
-              placeholder="Ex: 42  ou  10-25"
-            />
-            <p class="text-text-3 text-xs mt-1">Página única ou intervalo (ex: 10-25)</p>
-          </div>
-          <div>
-            <label class="label">Tipo</label>
-            <select v-model="editingNote.type" class="input">
-              <option v-for="t in noteTypes" :key="t.value" :value="t.value">{{ t.label }}</option>
-            </select>
-          </div>
-          <div>
-            <label class="label">Conteúdo *</label>
-            <textarea
-              v-model="editingNote.content"
-              class="input resize-none leading-relaxed"
-              rows="5"
-              placeholder="Escreve a tua anotação, citação, resumo..."
-            />
-          </div>
-          <div class="flex gap-2 justify-end">
-            <button @click="editingNote = null" class="btn-secondary text-xs py-1.5">Cancelar</button>
-            <button
-              @click="saveNote"
-              class="btn-primary text-xs py-1.5"
-              :disabled="!editingNote.pages.trim() || !editingNote.content.trim()"
-            >
-              {{ editingNote.id ? 'Guardar' : 'Adicionar' }}
-            </button>
-          </div>
-        </div>
-
-        <!-- Empty state -->
-        <div v-if="sortedNotes.length === 0 && editingNote === null" class="card text-center py-10">
-          <div class="text-3xl mb-2">📝</div>
-          <p class="text-text-2 text-sm">Começa a anotar o que leres</p>
-          <p class="text-text-3 text-xs mt-1">Cita, resume ou anota dúvidas página a página</p>
-        </div>
-
-        <!-- Notes list -->
-        <div v-else class="space-y-2">
-          <div
-            v-for="note in sortedNotes"
-            :key="note.id"
-            class="card group space-y-2"
+          <p v-if="sortedHighlights.length === 0" class="text-text-3 text-xs text-center py-8">
+            Seleciona texto no PDF para marcar
+          </p>
+          <button
+            v-for="h in sortedHighlights" :key="h.id"
+            @click="jumpToHighlight(h)"
+            class="card-hover w-full text-left p-3 space-y-1 block"
           >
-            <!-- Cabeçalho: metadados + ações -->
-            <div class="flex items-start justify-between gap-2">
-              <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-                <span class="text-xs font-mono font-semibold px-2 py-0.5 rounded-md bg-base-5 text-text-2 leading-none shrink-0">
-                  p. {{ note.pages }}
-                </span>
-                <span
-                  class="text-xs px-2 py-0.5 rounded-full font-medium shrink-0"
-                  :class="noteTypeConfig(note.type).class"
-                >{{ noteTypeConfig(note.type).label }}</span>
-              </div>
-
-              <!-- Ações -->
-              <div class="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
-                <button @click="startEdit(note)" class="btn-ghost text-xs py-1 px-1.5">
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
-                </button>
-                <button @click="deleteNote(note.id)" class="btn-ghost text-xs py-1 px-1.5 text-red-500 hover:bg-red-500/10">
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                </button>
-              </div>
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="swatchClass(h.color)" />
+              <span class="text-text-3 text-xs">p. {{ h.page }}</span>
             </div>
+            <p class="text-text-2 text-xs line-clamp-2">{{ h.text }}</p>
+            <p v-if="h.comment" class="text-text-1 text-xs italic line-clamp-2">"{{ h.comment }}"</p>
+          </button>
+        </template>
 
-            <p class="text-text-3 text-xs">{{ formatDate(note.createdAt) }}</p>
-
-            <!-- Título da anotação -->
-            <h4 v-if="note.title" class="text-text-1 text-sm font-semibold leading-snug">{{ note.title }}</h4>
-
-            <!-- Conteúdo -->
-            <p
-              class="text-text-1 text-sm leading-relaxed whitespace-pre-wrap"
-              :class="{ 'line-clamp-3': !expandedNotes.has(note.id) }"
-            >{{ note.content }}</p>
-            <button
-              v-if="note.content.length > 150"
-              @click="toggleExpand(note.id)"
-              class="text-accent text-xs hover:text-accent-light transition-colors"
-            >
-              {{ expandedNotes.has(note.id) ? 'Mostrar menos' : 'Mostrar mais' }}
+        <template v-else>
+          <div class="flex items-center justify-between">
+            <h3 class="section-title text-sm">
+              Anotações
+              <span v-if="form.pageNotes.length" class="text-xs px-1.5 py-0.5 rounded-full bg-accent/15 text-accent ml-1">{{ form.pageNotes.length }}</span>
+            </h3>
+            <button @click="openNewNote" class="btn-primary text-xs py-1.5 px-3">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+              Nova
             </button>
           </div>
+
+          <!-- New / Edit form -->
+          <div v-if="editingNote !== null" class="card border-accent/40 space-y-3">
+            <h3 class="text-text-1 text-sm font-medium">
+              {{ editingNote.id ? 'Editar anotação' : 'Nova anotação' }}
+            </h3>
+            <div>
+              <label class="label">Título</label>
+              <input
+                v-model="editingNote.title"
+                class="input"
+                placeholder="Ex: Definição de recursão (opcional)"
+                autofocus
+              />
+            </div>
+            <div>
+              <label class="label">Página(s) *</label>
+              <input
+                v-model="editingNote.pages"
+                class="input"
+                placeholder="Ex: 42  ou  10-25"
+              />
+              <p class="text-text-3 text-xs mt-1">Página única ou intervalo (ex: 10-25)</p>
+            </div>
+            <div>
+              <label class="label">Tipo</label>
+              <select v-model="editingNote.type" class="input">
+                <option v-for="t in noteTypes" :key="t.value" :value="t.value">{{ t.label }}</option>
+              </select>
+            </div>
+            <div>
+              <label class="label">Conteúdo *</label>
+              <textarea
+                v-model="editingNote.content"
+                class="input resize-none leading-relaxed"
+                rows="5"
+                placeholder="Escreve a tua anotação, citação, resumo..."
+              />
+            </div>
+            <div class="flex gap-2 justify-end">
+              <button @click="editingNote = null" class="btn-secondary text-xs py-1.5">Cancelar</button>
+              <button
+                @click="saveNote"
+                class="btn-primary text-xs py-1.5"
+                :disabled="!editingNote.pages.trim() || !editingNote.content.trim()"
+              >
+                {{ editingNote.id ? 'Guardar' : 'Adicionar' }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Empty state -->
+          <div v-if="sortedNotes.length === 0 && editingNote === null" class="card text-center py-10">
+            <div class="text-3xl mb-2">📝</div>
+            <p class="text-text-2 text-sm">Começa a anotar o que leres</p>
+            <p class="text-text-3 text-xs mt-1">Cita, resume ou anota dúvidas página a página</p>
+          </div>
+
+          <!-- Notes list -->
+          <div v-else class="space-y-2">
+            <div
+              v-for="note in sortedNotes"
+              :key="note.id"
+              class="card group space-y-2"
+            >
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                  <span class="text-xs font-mono font-semibold px-2 py-0.5 rounded-md bg-base-5 text-text-2 leading-none shrink-0">
+                    p. {{ note.pages }}
+                  </span>
+                  <span
+                    class="text-xs px-2 py-0.5 rounded-full font-medium shrink-0"
+                    :class="noteTypeConfig(note.type).class"
+                  >{{ noteTypeConfig(note.type).label }}</span>
+                </div>
+
+                <div class="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
+                  <button @click="startEdit(note)" class="btn-ghost text-xs py-1 px-1.5">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                  </button>
+                  <button @click="deleteNote(note.id)" class="btn-ghost text-xs py-1 px-1.5 text-red-500 hover:bg-red-500/10">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                  </button>
+                </div>
+              </div>
+
+              <p class="text-text-3 text-xs">{{ formatDate(note.createdAt) }}</p>
+              <h4 v-if="note.title" class="text-text-1 text-sm font-semibold leading-snug">{{ note.title }}</h4>
+              <p
+                class="text-text-1 text-sm leading-relaxed whitespace-pre-wrap"
+                :class="{ 'line-clamp-3': !expandedNotes.has(note.id) }"
+              >{{ note.content }}</p>
+              <button
+                v-if="note.content.length > 150"
+                @click="toggleExpand(note.id)"
+                class="text-accent text-xs hover:text-accent-light transition-colors"
+              >
+                {{ expandedNotes.has(note.id) ? 'Mostrar menos' : 'Mostrar mais' }}
+              </button>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <!-- Popover de marcação (highlight do PDF) -->
+    <div v-if="activeHighlight" class="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" @click.self="activeHighlight = null">
+      <div class="bg-base-3 border border-border rounded-2xl w-full max-w-md p-6 space-y-4">
+        <div class="flex items-center gap-2">
+          <span class="w-3 h-3 rounded-full" :class="swatchClass(activeHighlight.color)" />
+          <span class="text-text-3 text-xs">Página {{ activeHighlight.page }}</span>
+        </div>
+        <p class="text-text-2 text-sm italic">"{{ activeHighlight.text }}"</p>
+        <div>
+          <label class="label">Comentário</label>
+          <textarea
+            v-model="activeHighlight.comment"
+            class="input resize-none"
+            rows="3"
+            placeholder="Adiciona um comentário..."
+          />
+        </div>
+        <div class="flex gap-2 justify-end">
+          <button @click="deleteHighlight(activeHighlight)" class="btn-ghost text-red-500 hover:bg-red-500/10 text-xs">Apagar</button>
+          <button @click="saveActiveHighlight" class="btn-primary text-xs">Guardar</button>
         </div>
       </div>
     </div>
@@ -313,18 +397,33 @@
 import { ref, reactive, watch, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useBooksStore } from '@/stores/books'
+import { apiFetchBlob } from '@/api/client'
+import { getDocument } from '@/pdf/pdfjs'
 import ProgressBar from '@/components/ProgressBar.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import PdfPage from '@/components/PdfPage.vue'
 
 const route = useRoute()
 const router = useRouter()
 const store = useBooksStore()
+
+const HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'red', 'purple']
 
 const editingNote = ref(null)
 const expandedNotes = ref(new Set())
 const pdfInput = ref(null)
 const uploadingPdf = ref(false)
 const showInfo = ref(false)
+
+// Estado do leitor de PDF
+const pdfDoc = ref(null)
+const pdfLoading = ref(false)
+const pdfError = ref('')
+const currentPage = ref(1)
+const pageInput = ref(1)
+const scale = ref(1.2)
+const pendingSelection = ref(null)
+const activeHighlight = ref(null)
 
 const noteTypes = [
   { value: 'nota',    label: 'Nota' },
@@ -345,7 +444,24 @@ function noteTypeConfig(type) {
   return map[type] || map['nota']
 }
 
+function swatchClass(color) {
+  return {
+    yellow: 'bg-yellow-400',
+    green: 'bg-green-400',
+    blue: 'bg-blue-400',
+    red: 'bg-red-400',
+    purple: 'bg-purple-400',
+  }[color] || 'bg-yellow-400'
+}
+
 const book = computed(() => store.getById(route.params.id))
+
+const sortedHighlights = computed(() =>
+  [...(book.value?.highlights || [])].sort((a, b) => a.page - b.page)
+)
+const highlightsForCurrentPage = computed(() =>
+  (book.value?.highlights || []).filter(h => h.page === currentPage.value)
+)
 
 const form = reactive({
   title: '', author: '', genre: '', status: 'quero_ler',
@@ -377,6 +493,105 @@ watch(book, (b) => {
     }
   }
 }, { immediate: true })
+
+// Carrega o PDF automaticamente assim que o livro tiver um ficheiro
+// (seja logo de início, seja porque acabou de ser carregado nesta página)
+watch(() => book.value?.hasPdf, (hasPdf) => {
+  if (hasPdf && !pdfDoc.value) loadPdf()
+}, { immediate: true })
+
+async function loadPdf() {
+  pdfLoading.value = true
+  pdfError.value = ''
+  try {
+    const buffer = await apiFetchBlob(`/api/books/${route.params.id}/pdf`)
+    pdfDoc.value = await getDocument({ data: buffer }).promise
+
+    if (book.value && !book.value.totalPages) {
+      store.update(route.params.id, { totalPages: pdfDoc.value.numPages })
+    }
+    if (book.value?.currentPage) {
+      currentPage.value = Math.min(Math.max(book.value.currentPage, 1), pdfDoc.value.numPages)
+      pageInput.value = currentPage.value
+    }
+  } catch {
+    pdfError.value = 'Não foi possível carregar o PDF.'
+  } finally {
+    pdfLoading.value = false
+  }
+}
+
+function prevPage() {
+  if (currentPage.value > 1) currentPage.value--
+}
+function nextPage() {
+  if (pdfDoc.value && currentPage.value < pdfDoc.value.numPages) currentPage.value++
+}
+function goToPage(n) {
+  const max = pdfDoc.value?.numPages || 1
+  currentPage.value = Math.min(Math.max(parseInt(n) || 1, 1), max)
+}
+function zoomIn() {
+  scale.value = Math.min(scale.value + 0.2, 3)
+}
+function zoomOut() {
+  scale.value = Math.max(scale.value - 0.2, 0.5)
+}
+
+let progressTimeout = null
+watch(currentPage, (p) => {
+  pageInput.value = p
+  pendingSelection.value = null
+
+  if (book.value?.status === 'lendo') {
+    clearTimeout(progressTimeout)
+    progressTimeout = setTimeout(() => {
+      store.update(route.params.id, { currentPage: p })
+    }, 1000)
+  }
+})
+
+function onHighlightRequest({ text, rects, page }) {
+  pendingSelection.value = { text, rects, page }
+}
+
+async function confirmHighlight(color) {
+  if (!pendingSelection.value) return
+  const highlight = {
+    id: crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(),
+    page: pendingSelection.value.page,
+    color,
+    text: pendingSelection.value.text,
+    comment: '',
+    rects: pendingSelection.value.rects,
+    createdAt: new Date().toISOString(),
+  }
+  const highlights = [...(book.value.highlights || []), highlight]
+  pendingSelection.value = null
+  await store.update(route.params.id, { highlights })
+}
+
+function onHighlightClick(h) {
+  activeHighlight.value = { ...h }
+}
+
+async function saveActiveHighlight() {
+  const highlights = (book.value.highlights || []).map(h =>
+    h.id === activeHighlight.value.id ? { ...h, comment: activeHighlight.value.comment } : h
+  )
+  await store.update(route.params.id, { highlights })
+  activeHighlight.value = null
+}
+
+async function deleteHighlight(h) {
+  const highlights = (book.value.highlights || []).filter(x => x.id !== h.id)
+  await store.update(route.params.id, { highlights })
+  activeHighlight.value = null
+}
+
+function jumpToHighlight(h) {
+  currentPage.value = h.page
+}
 
 // Sort notes by page number
 const sortedNotes = computed(() => {
@@ -477,6 +692,7 @@ async function onPdfSelected(e) {
 async function removePdf() {
   if (confirm('Remover o PDF deste livro?')) {
     await store.removePdf(route.params.id)
+    pdfDoc.value = null
   }
 }
 
