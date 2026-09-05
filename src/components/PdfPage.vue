@@ -18,7 +18,7 @@
 
 <script setup>
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
-import { TextLayer } from '@/pdf/pdfjs'
+import { TextLayer, RenderingCancelledException } from '@/pdf/pdfjs'
 
 const props = defineProps({
   pdfDoc: { type: Object, required: true },
@@ -26,7 +26,7 @@ const props = defineProps({
   scale: { type: Number, required: true },
   highlights: { type: Array, default: () => [] },
 })
-const emit = defineEmits(['highlight-request', 'highlight-click'])
+const emit = defineEmits(['highlight-request', 'highlight-click', 'render-error'])
 
 const pageWrapper = ref(null)
 const canvasEl = ref(null)
@@ -55,7 +55,15 @@ function rectStyle(rect) {
   }
 }
 
+let renderGeneration = 0
+
 async function renderPage() {
+  // Cada chamada tem uma "geração" própria — se entretanto começar uma
+  // renderização mais recente (mudaste de página/zoom outra vez antes
+  // desta acabar), as chamadas antigas abortam-se sozinhas em vez de
+  // desenharem por cima umas das outras.
+  const myGeneration = ++renderGeneration
+
   if (renderTask) {
     renderTask.cancel()
     renderTask = null
@@ -66,6 +74,8 @@ async function renderPage() {
   }
 
   const page = await props.pdfDoc.getPage(props.pageNumber)
+  if (myGeneration !== renderGeneration) return
+
   const viewport = page.getViewport({ scale: props.scale })
 
   const canvas = canvasEl.value
@@ -80,9 +90,14 @@ async function renderPage() {
   renderTask = page.render({ canvasContext: ctx, viewport })
   try {
     await renderTask.promise
-  } catch {
-    return // cancelado por uma nova renderização (mudança de página/zoom)
+  } catch (err) {
+    if (!(err instanceof RenderingCancelledException)) {
+      console.error('Erro ao desenhar a página do PDF:', err)
+      emit('render-error', err)
+    }
+    return
   }
+  if (myGeneration !== renderGeneration) return
   renderTask = null
 
   const textLayerDiv = textLayerEl.value
@@ -97,8 +112,8 @@ async function renderPage() {
   })
   try {
     await currentTextLayer.render()
-  } catch {
-    // cancelado
+  } catch (err) {
+    console.error('Erro ao desenhar a camada de texto do PDF:', err)
   }
 }
 

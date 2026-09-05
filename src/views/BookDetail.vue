@@ -207,6 +207,7 @@
             :highlights="highlightsForCurrentPage"
             @highlight-request="onHighlightRequest"
             @highlight-click="onHighlightClick"
+            @render-error="onRenderError"
           />
         </div>
       </div>
@@ -553,6 +554,10 @@ watch(currentPage, (p) => {
 
 function onHighlightRequest({ text, rects, page }) {
   pendingSelection.value = { text, rects, page }
+}
+
+function onRenderError(err) {
+  pdfError.value = `Não foi possível desenhar esta página do PDF (${err?.message || 'erro desconhecido'}).`
 }
 
 async function confirmHighlight(color) {
