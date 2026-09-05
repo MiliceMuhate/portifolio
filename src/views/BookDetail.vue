@@ -395,7 +395,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, watch, computed } from 'vue'
+import { ref, shallowRef, reactive, watch, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useBooksStore } from '@/stores/books'
 import { apiFetchBlob } from '@/api/client'
@@ -417,7 +417,11 @@ const uploadingPdf = ref(false)
 const showInfo = ref(false)
 
 // Estado do leitor de PDF
-const pdfDoc = ref(null)
+// shallowRef (não `ref`): o PDFDocumentProxy do pdf.js usa campos
+// privados (#algo) internamente — se o Vue o tornasse profundamente
+// reativo (envolvendo-o num Proxy), o acesso a esses campos privados
+// falha com "Cannot read from private field".
+const pdfDoc = shallowRef(null)
 const pdfLoading = ref(false)
 const pdfError = ref('')
 const currentPage = ref(1)
