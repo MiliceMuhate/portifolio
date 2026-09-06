@@ -118,6 +118,19 @@ async function renderPage() {
   textLayerDiv.style.width = `${viewport.width}px`
   textLayerDiv.style.height = `${viewport.height}px`
 
+  // O CSS oficial do pdf.js (pdf_viewer.css) só define --scale-factor e
+  // --total-scale-factor dentro de .pdfViewer/.pdfViewer .page — classes
+  // que não usamos aqui (usamos a classe TextLayer diretamente, sem o
+  // visualizador completo do pdf.js). Sem estas variáveis definidas
+  // nalgum antepassado, o font-size calculado por span fica inválido e
+  // cai para o valor por omissão (maior), desalinhando o texto invisível
+  // em relação ao canvas — e por consequência as marcações.
+  textLayerDiv.style.setProperty('--scale-factor', String(props.scale))
+  textLayerDiv.style.setProperty('--total-scale-factor', String(props.scale))
+  textLayerDiv.style.setProperty('--user-unit', '1')
+  textLayerDiv.style.setProperty('--scale-round-x', '1px')
+  textLayerDiv.style.setProperty('--scale-round-y', '1px')
+
   currentTextLayer = new TextLayer({
     textContentSource: page.streamTextContent(),
     container: textLayerDiv,
