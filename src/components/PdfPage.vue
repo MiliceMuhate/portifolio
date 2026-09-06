@@ -157,26 +157,36 @@ function mergeLineRects(rects) {
   return merged
 }
 
-// range.getClientRects() dá um retângulo por LINHA da seleção — mas para
-// linhas totalmente selecionadas no meio de uma seleção multi-linha, o
-// browser por vezes devolve a largura da "caixa de linha" inteira (até à
-// margem do contentor de texto), não só até ao último caractere visível,
-// o que fazia a marcação ultrapassar visivelmente o texto. Em vez disso,
-// percorremos os próprios <span> de texto do pdf.js que a seleção
-// intersecta, e usamos o retângulo real de cada um (ou de uma
-// sub-seleção dentro dele, nas pontas), que corresponde sempre ao texto
-// efetivamente desenhado.
+// Cada <span> do pdf.js corresponde a um "run" de texto (tipicamente uma
+// linha inteira). O texto original do PDF costuma ter espaços em branco
+// a seguir à última palavra visível antes de mudar de linha — e
+// getClientRects() inclui a largura desses espaços na caixa devolvida,
+// mesmo não havendo tinta ali, o que fazia a marcação ultrapassar
+// visivelmente o texto. Por isso medimos span a span (não o range
+// inteiro de uma vez) e aparamos espaços em branco nas pontas de cada
+// pedaço antes de medir.
 function getPreciseSelectionRects(range, textLayerEl) {
   const rects = []
   const spans = textLayerEl.querySelectorAll('span')
   for (const span of spans) {
-    if (!span.textContent || !span.textContent.trim()) continue
+    const textNode = span.firstChild
+    if (!textNode || textNode.nodeType !== Node.TEXT_NODE) continue
+    if (!textNode.textContent.trim()) continue
     if (!range.intersectsNode(span)) continue
 
+    let start = 0
+    let end = textNode.textContent.length
+    if (textNode === range.startContainer) start = range.startOffset
+    if (textNode === range.endContainer) end = range.endOffset
+
+    const text = textNode.textContent
+    while (start < end && /\s/.test(text[start])) start++
+    while (end > start && /\s/.test(text[end - 1])) end--
+    if (start >= end) continue
+
     const spanRange = document.createRange()
-    spanRange.selectNodeContents(span)
-    if (span.contains(range.startContainer)) spanRange.setStart(range.startContainer, range.startOffset)
-    if (span.contains(range.endContainer)) spanRange.setEnd(range.endContainer, range.endOffset)
+    spanRange.setStart(textNode, start)
+    spanRange.setEnd(textNode, end)
 
     for (const r of spanRange.getClientRects()) {
       if (r.width > 0 && r.height > 0) rects.push(r)
