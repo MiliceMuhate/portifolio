@@ -196,9 +196,12 @@
               </p>
               <div
                 v-for="m in tutorStore.messages" :key="m.id"
-                class="max-w-[90%] rounded-xl px-3 py-2 text-xs whitespace-pre-wrap"
-                :class="m.role === 'user' ? 'self-end bg-accent/15 text-text-1' : 'self-start card'"
-              >{{ m.content }}</div>
+                class="max-w-[90%] rounded-xl px-3 py-2 text-xs"
+                :class="m.role === 'user' ? 'self-end bg-accent/15 text-text-1 whitespace-pre-wrap' : 'self-start card'"
+              >
+                <div v-if="m.role === 'assistant'" class="tutor-markdown" v-html="renderMarkdown(m.content)" />
+                <template v-else>{{ m.content }}</template>
+              </div>
               <div v-if="tutorStore.loading" class="self-start card px-3 py-2 text-xs text-text-3 italic">A pensar...</div>
               <p v-if="tutorStore.error" class="text-red-500 text-xs">{{ tutorStore.error }}</p>
             </div>
@@ -350,6 +353,15 @@ import { usePageHeaderStore } from '@/stores/pageHeader'
 import { apiFetchBlob } from '@/api/client'
 import { getDocument } from '@/pdf/pdfjs'
 import PdfPage from '@/components/PdfPage.vue'
+import { marked } from 'marked'
+import DOMPurify from 'dompurify'
+
+// Respostas do tutor de IA vêm em Markdown (títulos, **negrito**, listas...) —
+// sem isto, os símbolos apareciam literalmente no texto em vez de formatados.
+marked.setOptions({ breaks: true })
+function renderMarkdown(content) {
+  return DOMPurify.sanitize(marked.parse(content || ''))
+}
 
 const route = useRoute()
 const store = useBooksStore()

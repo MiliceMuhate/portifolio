@@ -90,6 +90,59 @@
   .page-header {
     @apply flex items-center justify-between gap-3 mb-6;
   }
+
+  /* Respostas do tutor de IA em Markdown (ver BookDetail.vue) */
+  .tutor-markdown {
+    @apply text-xs leading-relaxed text-text-1;
+  }
+  .tutor-markdown :where(h1, h2, h3) {
+    @apply font-semibold text-text-1 mt-2 mb-1;
+  }
+  .tutor-markdown :where(h1, h2, h3):first-child {
+    @apply mt-0;
+  }
+  .tutor-markdown h1 {
+    @apply text-sm;
+  }
+  .tutor-markdown h2 {
+    @apply text-sm;
+  }
+  .tutor-markdown h3 {
+    @apply text-xs;
+  }
+  .tutor-markdown p {
+    @apply mb-2;
+  }
+  .tutor-markdown p:last-child {
+    @apply mb-0;
+  }
+  .tutor-markdown ul {
+    @apply list-disc mb-2 pl-4 space-y-0.5;
+  }
+  .tutor-markdown ol {
+    @apply list-decimal mb-2 pl-4 space-y-0.5;
+  }
+  .tutor-markdown strong {
+    @apply font-semibold text-text-1;
+  }
+  .tutor-markdown em {
+    @apply italic;
+  }
+  .tutor-markdown code {
+    @apply bg-base-4 text-accent px-1 py-0.5 rounded text-[11px] font-mono;
+  }
+  .tutor-markdown pre {
+    @apply bg-base-4 rounded-lg p-2 overflow-x-auto mb-2;
+  }
+  .tutor-markdown pre code {
+    @apply bg-transparent p-0;
+  }
+  .tutor-markdown a {
+    @apply text-accent underline;
+  }
+  .tutor-markdown blockquote {
+    @apply border-l-2 border-border pl-2 italic text-text-2;
+  }
 }
 
 @layer utilities {
