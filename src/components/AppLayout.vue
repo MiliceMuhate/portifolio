@@ -43,10 +43,18 @@ const todosStore = useTodosStore()
 const quotesStore = useQuotesStore()
 
 const route = useRoute()
-const sidebarOpen = ref(false)
+// Desktop começa com a sidebar aberta; mobile começa fechada (drawer)
+const sidebarOpen = ref(window.matchMedia('(min-width: 1024px)').matches)
 
-// Fechar o drawer ao navegar (relevante em mobile)
-watch(() => route.fullPath, () => { sidebarOpen.value = false })
+watch(() => route.name, () => {
+  if (window.matchMedia('(max-width: 1023px)').matches) {
+    // Mobile: fecha sempre o drawer ao navegar
+    sidebarOpen.value = false
+  } else if (route.name === 'BookDetail') {
+    // Desktop: fecha automaticamente ao abrir um livro, para maximizar o espaço de leitura
+    sidebarOpen.value = false
+  }
+})
 
 onMounted(() => {
   projectsStore.subscribe()

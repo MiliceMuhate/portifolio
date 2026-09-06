@@ -1,7 +1,7 @@
 <template>
   <aside
-    class="fixed inset-y-0 left-0 z-40 w-64 max-w-[80vw] bg-base-1 border-r border-border flex flex-col shrink-0 transform transition-transform duration-200 ease-out lg:static lg:z-auto lg:w-56 lg:max-w-none lg:translate-x-0"
-    :class="open ? 'translate-x-0' : '-translate-x-full'"
+    class="fixed inset-y-0 left-0 z-40 w-64 max-w-[80vw] bg-base-1 border-r border-border flex flex-col shrink-0 overflow-hidden transition-all duration-200 ease-out lg:static lg:z-auto lg:max-w-none"
+    :class="open ? 'translate-x-0 lg:w-56' : '-translate-x-full lg:translate-x-0 lg:w-0 lg:border-r-0'"
   >
     <!-- Logo -->
     <div class="px-4 py-5 border-b border-border flex items-center justify-between">

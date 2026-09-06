@@ -1,53 +1,17 @@
 <template>
-  <div v-if="book" class="max-w-6xl space-y-5">
+  <div v-if="book" class="max-w-6xl space-y-2">
     <!-- Header -->
-    <div class="flex items-center gap-2 sm:gap-4">
-      <button @click="router.back()" class="btn-ghost shrink-0">
+    <div class="flex items-center gap-2">
+      <button @click="router.back()" class="btn-ghost shrink-0 p-1.5">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
-        <span class="hidden sm:inline">Voltar</span>
       </button>
-      <h1 class="flex-1 text-xl font-bold text-text-1 truncate">{{ form.title || 'Sem título' }}</h1>
-      <button
-        @click="showInfo = !showInfo"
-        class="btn-ghost shrink-0"
-        :class="showInfo ? 'text-accent bg-base-4' : ''"
-        :title="showInfo ? 'Ocultar detalhes do livro' : 'Mostrar detalhes do livro'"
-      >
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-        <span class="hidden sm:inline">Detalhes</span>
-      </button>
-      <button @click="confirmDelete" class="btn-ghost text-red-500 hover:text-red-600 hover:bg-red-500/10 shrink-0">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-        <span class="hidden sm:inline">Eliminar</span>
-      </button>
+      <h1 class="flex-1 text-sm font-semibold text-text-1 truncate">{{ form.title || 'Sem título' }}</h1>
     </div>
 
-    <!-- Resumo compacto (quando os detalhes estão ocultos) -->
-    <div v-if="!showInfo" class="card flex items-center gap-3 py-3">
-      <div class="text-3xl shrink-0 leading-none">{{ form.emoji || '📖' }}</div>
-      <div class="min-w-0 flex-1">
-        <p class="text-text-1 font-semibold text-sm truncate">{{ form.title || 'Sem título' }}</p>
-        <p v-if="form.author || form.genre" class="text-text-3 text-xs truncate">
-          {{ [form.author, form.genre].filter(Boolean).join(' · ') }}
-        </p>
-      </div>
-      <StatusBadge :status="form.status" class="shrink-0 hidden sm:inline-flex" />
-      <span
-        v-if="(form.status === 'lendo' || form.status === 'lido') && form.totalPages"
-        class="text-text-3 text-xs shrink-0 hidden md:inline"
-      >{{ readingProgress }}% · p.{{ form.currentPage }}/{{ form.totalPages }}</span>
-      <div v-if="form.status === 'lido' && form.rating" class="hidden sm:flex gap-0.5 shrink-0">
-        <span v-for="i in form.rating" :key="i" class="text-amber-500 text-xs">★</span>
-      </div>
-    </div>
-
-    <div
-      class="grid grid-cols-1 gap-5"
-      :class="showInfo ? 'lg:grid-cols-[280px_1fr_320px]' : 'lg:grid-cols-[1fr_320px]'"
-    >
+    <div class="grid grid-cols-1 lg:grid-cols-[280px_1fr_320px] gap-5">
 
       <!-- Left sidebar: detalhes do livro -->
-      <div v-if="showInfo" class="space-y-4">
+      <div class="space-y-4">
         <!-- Cover + title -->
         <div class="card flex flex-col items-center text-center gap-3 py-6">
           <div class="text-6xl">{{ form.emoji || '📖' }}</div>
@@ -160,28 +124,15 @@
             <span>Atualizado</span>
             <span>{{ formatDate(book.updatedAt) }}</span>
           </div>
+          <button
+            @click="confirmDelete"
+            class="text-red-500 hover:text-red-600 transition-colors pt-1.5 mt-1.5 border-t border-border w-full text-left"
+          >Eliminar livro</button>
         </div>
       </div>
 
       <!-- Main: leitor de PDF (se houver ficheiro) ou notas gerais -->
       <div v-if="book.hasPdf" class="card p-0 overflow-hidden flex flex-col">
-        <!-- Toolbar do leitor -->
-        <div class="flex items-center gap-2 px-3 py-2 border-b border-border shrink-0">
-          <button @click="zoomOut" class="btn-ghost px-2 py-1">−</button>
-          <span class="text-text-3 text-xs w-10 text-center shrink-0">{{ Math.round(scale * 100) }}%</span>
-          <button @click="zoomIn" class="btn-ghost px-2 py-1">+</button>
-          <div class="flex-1"></div>
-          <button @click="prevPage" class="btn-ghost px-2 py-1" :disabled="currentPage <= 1">‹</button>
-          <input
-            type="number"
-            v-model.number="pageInput"
-            @change="goToPage(pageInput)"
-            class="input w-14 text-center py-1 shrink-0"
-          />
-          <span class="text-text-3 text-xs shrink-0">/ {{ pdfDoc?.numPages || '…' }}</span>
-          <button @click="nextPage" class="btn-ghost px-2 py-1" :disabled="!pdfDoc || currentPage >= pdfDoc.numPages">›</button>
-        </div>
-
         <!-- Barra de seleção pendente -->
         <div v-if="pendingSelection" class="flex items-center gap-2 px-3 py-2 bg-base-2 border-b border-accent/30 shrink-0">
           <span class="text-text-2 text-xs truncate flex-1">Marcar: "{{ pendingSelection.text }}"</span>
@@ -195,20 +146,38 @@
           <button @click="pendingSelection = null" class="btn-ghost text-xs py-1">Cancelar</button>
         </div>
 
-        <!-- Corpo do leitor -->
-        <div class="flex justify-center p-6 bg-base-2 overflow-auto" style="max-height: 75vh;">
-          <div v-if="pdfLoading" class="text-text-3 text-sm py-20">A carregar PDF...</div>
-          <div v-else-if="pdfError" class="text-red-500 text-sm py-20">{{ pdfError }}</div>
-          <PdfPage
-            v-else-if="pdfDoc"
-            :pdf-doc="pdfDoc"
-            :page-number="currentPage"
-            :scale="scale"
-            :highlights="highlightsForCurrentPage"
-            @highlight-request="onHighlightRequest"
-            @highlight-click="onHighlightClick"
-            @render-error="onRenderError"
-          />
+        <!-- Corpo do leitor (a barra de zoom/páginas fica fixa no fundo, dentro deste scroll) -->
+        <div class="relative overflow-auto bg-base-2" style="height: calc(100vh - 150px);">
+          <div class="flex justify-center p-6">
+            <div v-if="pdfLoading" class="text-text-3 text-sm py-20">A carregar PDF...</div>
+            <div v-else-if="pdfError" class="text-red-500 text-sm py-20">{{ pdfError }}</div>
+            <PdfPage
+              v-else-if="pdfDoc"
+              :pdf-doc="pdfDoc"
+              :page-number="currentPage"
+              :scale="scale"
+              :highlights="highlightsForCurrentPage"
+              @highlight-request="onHighlightRequest"
+              @highlight-click="onHighlightClick"
+              @render-error="onRenderError"
+            />
+          </div>
+
+          <div class="sticky bottom-0 left-0 right-0 flex items-center gap-2 px-3 py-2 border-t border-border bg-base-1/95 backdrop-blur">
+            <button @click="zoomOut" class="btn-ghost px-2 py-1">−</button>
+            <span class="text-text-3 text-xs w-10 text-center shrink-0">{{ Math.round(scale * 100) }}%</span>
+            <button @click="zoomIn" class="btn-ghost px-2 py-1">+</button>
+            <div class="flex-1"></div>
+            <button @click="prevPage" class="btn-ghost px-2 py-1" :disabled="currentPage <= 1">‹</button>
+            <input
+              type="number"
+              v-model.number="pageInput"
+              @change="goToPage(pageInput)"
+              class="input w-14 text-center py-1 shrink-0"
+            />
+            <span class="text-text-3 text-xs shrink-0">/ {{ pdfDoc?.numPages || '…' }}</span>
+            <button @click="nextPage" class="btn-ghost px-2 py-1" :disabled="!pdfDoc || currentPage >= pdfDoc.numPages">›</button>
+          </div>
         </div>
       </div>
 
@@ -401,7 +370,6 @@ import { useBooksStore } from '@/stores/books'
 import { apiFetchBlob } from '@/api/client'
 import { getDocument } from '@/pdf/pdfjs'
 import ProgressBar from '@/components/ProgressBar.vue'
-import StatusBadge from '@/components/StatusBadge.vue'
 import PdfPage from '@/components/PdfPage.vue'
 
 const route = useRoute()
@@ -414,7 +382,6 @@ const editingNote = ref(null)
 const expandedNotes = ref(new Set())
 const pdfInput = ref(null)
 const uploadingPdf = ref(false)
-const showInfo = ref(false)
 
 // Estado do leitor de PDF
 // shallowRef (não `ref`): o PDFDocumentProxy do pdf.js usa campos
@@ -475,7 +442,6 @@ const form = reactive({
   pageNotes: []
 })
 
-let infoInitialized = false
 watch(book, (b) => {
   if (b) {
     form.title = b.title || ''
@@ -490,12 +456,6 @@ watch(book, (b) => {
     form.notes = b.notes || ''
     form.emoji = b.emoji || '📖'
     form.pageNotes = b.pageNotes ? JSON.parse(JSON.stringify(b.pageNotes)) : []
-
-    // Começa com os detalhes ocultos se o livro já estiver preenchido (só na 1.ª carga)
-    if (!infoInitialized) {
-      showInfo.value = !(b.title && b.title.trim())
-      infoInitialized = true
-    }
   }
 }, { immediate: true })
 
