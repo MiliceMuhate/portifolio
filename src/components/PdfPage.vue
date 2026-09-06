@@ -1,7 +1,15 @@
 <template>
-  <div ref="pageWrapper" class="relative inline-block bg-white shadow-lg" @mouseup="onMouseUp">
-    <canvas ref="canvasEl" class="block" />
-    <div ref="textLayerEl" class="textLayer" />
+  <div
+    ref="pageWrapper"
+    class="relative bg-white shadow-lg mx-auto"
+    :style="{ width: `${pageWidth}px`, height: `${pageHeight}px` }"
+    @mouseup="onMouseUp"
+  >
+    <div v-if="!rendered" class="absolute inset-0 flex items-center justify-center text-text-3 text-xs">
+      p. {{ pageNumber }}
+    </div>
+    <canvas v-show="rendered" ref="canvasEl" class="block" />
+    <div v-show="rendered" ref="textLayerEl" class="textLayer" />
     <template v-for="h in highlights" :key="h.id">
       <div
         v-for="(rect, i) in h.rects"
@@ -26,14 +34,19 @@ const props = defineProps({
   scale: { type: Number, required: true },
   highlights: { type: Array, default: () => [] },
 })
-const emit = defineEmits(['highlight-request', 'highlight-click', 'render-error'])
+const emit = defineEmits(['highlight-request', 'highlight-click', 'render-error', 'in-view'])
 
 const pageWrapper = ref(null)
 const canvasEl = ref(null)
 const textLayerEl = ref(null)
+const rendered = ref(false)
+const pageWidth = ref(300)
+const pageHeight = ref(400)
 
+let page = null
 let renderTask = null
 let currentTextLayer = null
+let observer = null
 
 const COLOR_CLASS = {
   yellow: 'bg-yellow-400/40',
@@ -55,13 +68,21 @@ function rectStyle(rect) {
   }
 }
 
+async function measure() {
+  if (!page) page = await props.pdfDoc.getPage(props.pageNumber)
+  const viewport = page.getViewport({ scale: props.scale })
+  pageWidth.value = viewport.width
+  pageHeight.value = viewport.height
+  return viewport
+}
+
 let renderGeneration = 0
 
 async function renderPage() {
   // Cada chamada tem uma "geração" própria — se entretanto começar uma
-  // renderização mais recente (mudaste de página/zoom outra vez antes
-  // desta acabar), as chamadas antigas abortam-se sozinhas em vez de
-  // desenharem por cima umas das outras.
+  // renderização mais recente (ex: mudaste o zoom antes desta acabar),
+  // as chamadas antigas abortam-se sozinhas em vez de desenharem por
+  // cima umas das outras.
   const myGeneration = ++renderGeneration
 
   if (renderTask) {
@@ -73,19 +94,13 @@ async function renderPage() {
     currentTextLayer = null
   }
 
-  const page = await props.pdfDoc.getPage(props.pageNumber)
+  const viewport = await measure()
   if (myGeneration !== renderGeneration) return
-
-  const viewport = page.getViewport({ scale: props.scale })
 
   const canvas = canvasEl.value
   const ctx = canvas.getContext('2d')
   canvas.width = viewport.width
   canvas.height = viewport.height
-
-  const wrapper = pageWrapper.value
-  wrapper.style.width = `${viewport.width}px`
-  wrapper.style.height = `${viewport.height}px`
 
   renderTask = page.render({ canvasContext: ctx, viewport })
   try {
@@ -115,6 +130,7 @@ async function renderPage() {
   } catch (err) {
     console.error('Erro ao desenhar a camada de texto do PDF:', err)
   }
+  rendered.value = true
 }
 
 function onMouseUp() {
@@ -141,10 +157,40 @@ function onMouseUp() {
   sel.removeAllRanges()
 }
 
-onMounted(renderPage)
+let viewObserver = null
+
+onMounted(async () => {
+  await measure()
+
+  // Observer "largo": dispara a renderização com antecedência, para a
+  // página já estar pronta quando o utilizador lá chegar a fazer scroll.
+  observer = new IntersectionObserver((entries) => {
+    if (entries[0].isIntersecting && !rendered.value) renderPage()
+  }, { rootMargin: '800px 0px' })
+  observer.observe(pageWrapper.value)
+
+  // Observer "estrito": só conta como "página atual" (para a barra de
+  // progresso e o indicador de página) quando está mesmo bem visível —
+  // ao contrário do observer de cima, que dispararia para demasiadas
+  // páginas ao mesmo tempo devido à margem grande.
+  viewObserver = new IntersectionObserver((entries) => {
+    if (entries[0].isIntersecting) emit('in-view', props.pageNumber)
+  }, { threshold: 0.5 })
+  viewObserver.observe(pageWrapper.value)
+})
+
 onBeforeUnmount(() => {
+  if (observer) observer.disconnect()
+  if (viewObserver) viewObserver.disconnect()
   if (renderTask) renderTask.cancel()
   if (currentTextLayer) currentTextLayer.cancel()
 })
-watch(() => [props.pageNumber, props.scale, props.pdfDoc], renderPage)
+
+// Zoom: recalcula o tamanho sempre; volta a desenhar só se já tinha sido desenhada
+watch(() => props.scale, async () => {
+  await measure()
+  if (rendered.value) renderPage()
+})
+
+defineExpose({ pageNumber: props.pageNumber })
 </script>

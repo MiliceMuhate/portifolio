@@ -1,129 +1,8 @@
 <template>
   <div v-if="book">
-    <div class="grid grid-cols-1 lg:grid-cols-[260px_1fr_260px] gap-4">
+    <div class="grid grid-cols-1 lg:grid-cols-[1fr_260px] gap-4">
 
-      <!-- Left sidebar: detalhes do livro -->
-      <div class="space-y-4">
-        <!-- Cover + title -->
-        <div class="card flex flex-col items-center text-center gap-3 py-6">
-          <div class="text-6xl">{{ form.emoji || '📖' }}</div>
-          <input
-            v-model="form.emoji"
-            @input="save"
-            class="bg-transparent text-center text-xs text-text-3 hover:text-text-2 w-16 focus:outline-none"
-            maxlength="2"
-            title="Clica para mudar o emoji"
-          />
-          <div class="w-full space-y-2">
-            <input v-model="form.title" @input="save" class="input text-center font-semibold" placeholder="Título" />
-            <input v-model="form.author" @input="save" class="input text-center text-sm" placeholder="Autor" />
-            <input v-model="form.genre" @input="save" class="input text-center text-xs" placeholder="Género" />
-          </div>
-        </div>
-
-        <!-- Status + Progress + Rating -->
-        <div class="card space-y-4">
-          <div>
-            <label class="label">Status</label>
-            <select v-model="form.status" @change="save" class="input">
-              <option value="quero_ler">Quero ler</option>
-              <option value="lendo">Lendo</option>
-              <option value="lido">Lido</option>
-              <option value="pausado">Pausado</option>
-            </select>
-          </div>
-
-          <div v-if="form.status === 'lendo' || form.status === 'lido'">
-            <label class="label">Páginas</label>
-            <div class="flex items-center gap-2">
-              <input
-                v-model.number="form.currentPage"
-                @input="save"
-                type="number" min="0"
-                class="input text-center"
-                placeholder="Atual"
-              />
-              <span class="text-text-3 text-sm shrink-0">/</span>
-              <input
-                v-model.number="form.totalPages"
-                @input="save"
-                type="number" min="0"
-                class="input text-center"
-                placeholder="Total"
-              />
-            </div>
-            <div v-if="form.totalPages > 0" class="mt-2">
-              <ProgressBar :value="readingProgress" />
-            </div>
-          </div>
-
-          <div v-if="form.status === 'lido'">
-            <label class="label">Avaliação</label>
-            <div class="flex gap-1">
-              <button
-                v-for="i in 5" :key="i"
-                @click="setRating(i)"
-                class="text-2xl transition-transform hover:scale-110"
-                :class="i <= form.rating ? 'text-amber-500' : 'text-text-3'"
-              >★</button>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-2 gap-2">
-            <div>
-              <label class="label">Início</label>
-              <input v-model="form.startDate" @input="save" type="date" class="input text-xs" />
-            </div>
-            <div>
-              <label class="label">Conclusão</label>
-              <input v-model="form.finishDate" @input="save" type="date" class="input text-xs" />
-            </div>
-          </div>
-        </div>
-
-        <!-- Ficheiro PDF -->
-        <div class="card space-y-3">
-          <label class="label">Ficheiro PDF</label>
-          <input
-            ref="pdfInput"
-            type="file"
-            accept="application/pdf"
-            class="hidden"
-            @change="onPdfSelected"
-          />
-          <div v-if="!book.hasPdf">
-            <button @click="pdfInput.click()" class="btn-secondary w-full justify-center" :disabled="uploadingPdf">
-              {{ uploadingPdf ? 'A carregar...' : 'Carregar PDF' }}
-            </button>
-          </div>
-          <div v-else class="space-y-2">
-            <p class="text-text-2 text-xs truncate" :title="book.pdfOriginalName">{{ book.pdfOriginalName }}</p>
-            <button @click="removePdf" class="btn-ghost text-red-500 hover:bg-red-500/10 text-xs w-full justify-center">Remover PDF</button>
-          </div>
-        </div>
-
-        <!-- Meta -->
-        <div class="card text-xs text-text-3 space-y-1.5">
-          <div class="flex justify-between">
-            <span>{{ book.hasPdf ? 'Marcações' : 'Anotações' }}</span>
-            <span class="text-text-2 font-medium">{{ book.hasPdf ? (book.highlights || []).length : form.pageNotes.length }}</span>
-          </div>
-          <div class="flex justify-between">
-            <span>Adicionado</span>
-            <span>{{ formatDate(book.createdAt) }}</span>
-          </div>
-          <div class="flex justify-between">
-            <span>Atualizado</span>
-            <span>{{ formatDate(book.updatedAt) }}</span>
-          </div>
-          <button
-            @click="confirmDelete"
-            class="text-red-500 hover:text-red-600 transition-colors pt-1.5 mt-1.5 border-t border-border w-full text-left"
-          >Eliminar livro</button>
-        </div>
-      </div>
-
-      <!-- Main: leitor de PDF (se houver ficheiro) ou notas gerais -->
+      <!-- Main: leitor de PDF (se houver documento) ou notas gerais -->
       <div v-if="book.hasPdf" class="card p-0 overflow-hidden flex flex-col">
         <!-- Barra de seleção pendente -->
         <div v-if="pendingSelection" class="flex items-center gap-2 px-3 py-2 bg-base-2 border-b border-accent/30 shrink-0">
@@ -138,20 +17,23 @@
           <button @click="pendingSelection = null" class="btn-ghost text-xs py-1">Cancelar</button>
         </div>
 
-        <!-- Corpo do leitor (a barra de zoom/páginas fica fixa no fundo, dentro deste scroll) -->
-        <div class="relative overflow-auto bg-base-2" style="height: calc(100vh - 90px);">
-          <div class="flex justify-center p-6">
-            <div v-if="pdfLoading" class="text-text-3 text-sm py-20">A carregar PDF...</div>
-            <div v-else-if="pdfError" class="text-red-500 text-sm py-20">{{ pdfError }}</div>
+        <!-- Corpo do leitor: scroll contínuo por todas as páginas -->
+        <div ref="scrollArea" class="relative overflow-auto bg-base-2" style="height: calc(100vh - 90px);">
+          <div v-if="pdfLoading" class="text-text-3 text-sm py-20 text-center">A carregar documento...</div>
+          <div v-else-if="pdfError" class="text-red-500 text-sm py-20 text-center">{{ pdfError }}</div>
+          <div v-else-if="pdfDoc" class="flex flex-col items-center gap-4 p-6">
             <PdfPage
-              v-else-if="pdfDoc"
+              v-for="n in pdfDoc.numPages"
+              :key="n"
+              :ref="el => setPageEl(n, el)"
               :pdf-doc="pdfDoc"
-              :page-number="currentPage"
+              :page-number="n"
               :scale="scale"
-              :highlights="highlightsForCurrentPage"
+              :highlights="highlightsForPage(n)"
               @highlight-request="onHighlightRequest"
               @highlight-click="onHighlightClick"
               @render-error="onRenderError"
+              @in-view="onPageInView"
             />
           </div>
 
@@ -160,7 +42,7 @@
             <span class="text-text-3 text-xs w-10 text-center shrink-0">{{ Math.round(scale * 100) }}%</span>
             <button @click="zoomIn" class="btn-ghost px-2 py-1">+</button>
             <div class="flex-1"></div>
-            <button @click="prevPage" class="btn-ghost px-2 py-1" :disabled="currentPage <= 1">‹</button>
+            <span class="text-text-3 text-xs shrink-0">Página</span>
             <input
               type="number"
               v-model.number="pageInput"
@@ -168,7 +50,6 @@
               class="input w-14 text-center py-1 shrink-0"
             />
             <span class="text-text-3 text-xs shrink-0">/ {{ pdfDoc?.numPages || '…' }}</span>
-            <button @click="nextPage" class="btn-ghost px-2 py-1" :disabled="!pdfDoc || currentPage >= pdfDoc.numPages">›</button>
           </div>
         </div>
       </div>
@@ -193,7 +74,7 @@
             <span v-if="(book.highlights || []).length" class="text-xs px-1.5 py-0.5 rounded-full bg-accent/15 text-accent ml-1">{{ book.highlights.length }}</span>
           </h3>
           <p v-if="sortedHighlights.length === 0" class="text-text-3 text-xs text-center py-8">
-            Seleciona texto no PDF para marcar
+            Seleciona texto no documento para marcar
           </p>
           <button
             v-for="h in sortedHighlights" :key="h.id"
@@ -325,7 +206,7 @@
       </div>
     </div>
 
-    <!-- Popover de marcação (highlight do PDF) -->
+    <!-- Popover de marcação (highlight do documento) -->
     <div v-if="activeHighlight" class="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" @click.self="activeHighlight = null">
       <div class="bg-base-3 border border-border rounded-2xl w-full max-w-md p-6 space-y-4">
         <div class="flex items-center gap-2">
@@ -357,16 +238,14 @@
 
 <script setup>
 import { ref, shallowRef, reactive, watch, computed, onUnmounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { useBooksStore } from '@/stores/books'
 import { usePageHeaderStore } from '@/stores/pageHeader'
 import { apiFetchBlob } from '@/api/client'
 import { getDocument } from '@/pdf/pdfjs'
-import ProgressBar from '@/components/ProgressBar.vue'
 import PdfPage from '@/components/PdfPage.vue'
 
 const route = useRoute()
-const router = useRouter()
 const store = useBooksStore()
 const pageHeader = usePageHeaderStore()
 
@@ -374,8 +253,6 @@ const HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'red', 'purple']
 
 const editingNote = ref(null)
 const expandedNotes = ref(new Set())
-const pdfInput = ref(null)
-const uploadingPdf = ref(false)
 
 // Estado do leitor de PDF
 // shallowRef (não `ref`): o PDFDocumentProxy do pdf.js usa campos
@@ -390,6 +267,13 @@ const pageInput = ref(1)
 const scale = ref(1.2)
 const pendingSelection = ref(null)
 const activeHighlight = ref(null)
+const scrollArea = ref(null)
+
+const pageEls = new Map()
+function setPageEl(n, componentInstance) {
+  if (componentInstance) pageEls.set(n, componentInstance.$el)
+  else pageEls.delete(n)
+}
 
 const noteTypes = [
   { value: 'nota',    label: 'Nota' },
@@ -430,36 +314,23 @@ onUnmounted(() => pageHeader.clearHeader())
 const sortedHighlights = computed(() =>
   [...(book.value?.highlights || [])].sort((a, b) => a.page - b.page)
 )
-const highlightsForCurrentPage = computed(() =>
-  (book.value?.highlights || []).filter(h => h.page === currentPage.value)
-)
+function highlightsForPage(n) {
+  return (book.value?.highlights || []).filter(h => h.page === n)
+}
 
 const form = reactive({
-  title: '', author: '', genre: '', status: 'quero_ler',
-  currentPage: 0, totalPages: 0, rating: 0,
-  startDate: '', finishDate: '', notes: '', emoji: '📖',
+  notes: '',
   pageNotes: []
 })
 
 watch(book, (b) => {
   if (b) {
-    form.title = b.title || ''
-    form.author = b.author || ''
-    form.genre = b.genre || ''
-    form.status = b.status || 'quero_ler'
-    form.currentPage = b.currentPage || 0
-    form.totalPages = b.totalPages || 0
-    form.rating = b.rating || 0
-    form.startDate = b.startDate || ''
-    form.finishDate = b.finishDate || ''
     form.notes = b.notes || ''
-    form.emoji = b.emoji || '📖'
     form.pageNotes = b.pageNotes ? JSON.parse(JSON.stringify(b.pageNotes)) : []
   }
 }, { immediate: true })
 
-// Carrega o PDF automaticamente assim que o livro tiver um ficheiro
-// (seja logo de início, seja porque acabou de ser carregado nesta página)
+// Carrega o documento automaticamente assim que o livro o tiver
 watch(() => book.value?.hasPdf, (hasPdf) => {
   if (hasPdf && !pdfDoc.value) loadPdf()
 }, { immediate: true })
@@ -479,21 +350,17 @@ async function loadPdf() {
       pageInput.value = currentPage.value
     }
   } catch {
-    pdfError.value = 'Não foi possível carregar o PDF.'
+    pdfError.value = 'Não foi possível carregar o documento.'
   } finally {
     pdfLoading.value = false
   }
 }
 
-function prevPage() {
-  if (currentPage.value > 1) currentPage.value--
-}
-function nextPage() {
-  if (pdfDoc.value && currentPage.value < pdfDoc.value.numPages) currentPage.value++
-}
 function goToPage(n) {
   const max = pdfDoc.value?.numPages || 1
-  currentPage.value = Math.min(Math.max(parseInt(n) || 1, 1), max)
+  const target = Math.min(Math.max(parseInt(n) || 1, 1), max)
+  const el = pageEls.get(target)
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 function zoomIn() {
   scale.value = Math.min(scale.value + 0.2, 3)
@@ -502,25 +369,27 @@ function zoomOut() {
   scale.value = Math.max(scale.value - 0.2, 0.5)
 }
 
+// Atualizado pelo scroll contínuo: cada página avisa quando entra na vista
 let progressTimeout = null
-watch(currentPage, (p) => {
-  pageInput.value = p
+function onPageInView(n) {
+  currentPage.value = n
+  pageInput.value = n
   pendingSelection.value = null
 
   if (book.value?.status === 'lendo') {
     clearTimeout(progressTimeout)
     progressTimeout = setTimeout(() => {
-      store.update(route.params.id, { currentPage: p })
+      store.update(route.params.id, { currentPage: n })
     }, 1000)
   }
-})
+}
 
 function onHighlightRequest({ text, rects, page }) {
   pendingSelection.value = { text, rects, page }
 }
 
 function onRenderError(err) {
-  pdfError.value = `Não foi possível desenhar esta página do PDF (${err?.message || 'erro desconhecido'}).`
+  pdfError.value = `Não foi possível desenhar uma página do documento (${err?.message || 'erro desconhecido'}).`
 }
 
 async function confirmHighlight(color) {
@@ -558,7 +427,7 @@ async function deleteHighlight(h) {
 }
 
 function jumpToHighlight(h) {
-  currentPage.value = h.page
+  goToPage(h.page)
 }
 
 // Sort notes by page number
@@ -570,27 +439,12 @@ const sortedNotes = computed(() => {
   })
 })
 
-const readingProgress = computed(() => {
-  if (!form.totalPages) return 0
-  return Math.round((form.currentPage / form.totalPages) * 100)
-})
-
 let saveTimeout = null
 function save() {
   clearTimeout(saveTimeout)
   saveTimeout = setTimeout(() => {
     store.update(route.params.id, {
-      title: form.title,
-      author: form.author,
-      genre: form.genre,
-      status: form.status,
-      currentPage: form.currentPage,
-      totalPages: form.totalPages,
-      rating: form.rating,
-      startDate: form.startDate,
-      finishDate: form.finishDate,
       notes: form.notes,
-      emoji: form.emoji,
       pageNotes: JSON.parse(JSON.stringify(form.pageNotes)),
     })
   }, 600)
@@ -635,39 +489,6 @@ function toggleExpand(id) {
     expandedNotes.value.delete(id)
   } else {
     expandedNotes.value.add(id)
-  }
-}
-
-function setRating(r) {
-  form.rating = form.rating === r ? 0 : r
-  save()
-}
-
-async function onPdfSelected(e) {
-  const file = e.target.files[0]
-  if (!file) return
-  uploadingPdf.value = true
-  try {
-    await store.uploadPdf(route.params.id, file)
-  } catch (err) {
-    alert(err.message || 'Erro ao carregar o PDF')
-  } finally {
-    uploadingPdf.value = false
-    e.target.value = ''
-  }
-}
-
-async function removePdf() {
-  if (confirm('Remover o PDF deste livro?')) {
-    await store.removePdf(route.params.id)
-    pdfDoc.value = null
-  }
-}
-
-async function confirmDelete() {
-  if (confirm(`Eliminar "${form.title}"?`)) {
-    await store.remove(route.params.id)
-    router.push('/livros')
   }
 }
 
