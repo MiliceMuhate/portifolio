@@ -30,6 +30,13 @@
               :class="swatchClass(c)"
               :title="c"
             />
+            <div class="flex-1"></div>
+            <button
+              @click="confirmHighlight(null)"
+              class="btn-secondary text-xs py-1 px-2 shrink-0"
+              :disabled="!pendingComment.trim()"
+              title="Guardar só o comentário, sem escolher cor"
+            >Comentar</button>
           </div>
         </div>
 
@@ -118,22 +125,31 @@
             </p>
             <div
               v-for="h in sortedHighlights" :key="h.id"
-              @click="toggleHighlightExpand(h.id)"
-              class="card-hover w-full text-left p-3 space-y-1 cursor-pointer group"
+              class="card w-full text-left p-3 space-y-2"
             >
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-2 cursor-pointer" @click="toggleHighlightExpand(h)">
                 <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="swatchClass(h.color)" />
                 <span class="text-text-3 text-xs flex-1">p. {{ h.page }}</span>
-                <button
-                  @click.stop="onHighlightClick(h)"
-                  class="opacity-0 group-hover:opacity-100 transition-opacity text-text-3 hover:text-text-1 shrink-0"
-                  title="Editar comentário ou apagar"
-                >
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
-                </button>
               </div>
-              <p class="text-text-2 text-xs whitespace-pre-wrap" :class="{ 'line-clamp-2': !expandedHighlights.has(h.id) }">{{ h.text }}</p>
-              <p v-if="h.comment" class="text-text-1 text-xs italic whitespace-pre-wrap" :class="{ 'line-clamp-2': !expandedHighlights.has(h.id) }">"{{ h.comment }}"</p>
+              <p
+                class="text-text-2 text-xs whitespace-pre-wrap cursor-pointer"
+                @click="toggleHighlightExpand(h)"
+                :class="{ 'line-clamp-2': !expandedHighlights.has(h.id) }"
+              >{{ h.text }}</p>
+
+              <template v-if="expandedHighlights.has(h.id)">
+                <textarea
+                  v-model="commentDrafts[h.id]"
+                  class="input resize-none text-xs"
+                  rows="2"
+                  placeholder="Comentário..."
+                />
+                <div class="flex gap-2 justify-end">
+                  <button @click="deleteHighlightById(h)" class="btn-ghost text-red-500 hover:bg-red-500/10 text-xs py-1">Apagar marcação</button>
+                  <button @click="saveHighlightComment(h)" class="btn-primary text-xs py-1">Guardar comentário</button>
+                </div>
+              </template>
+              <p v-else-if="h.comment" class="text-text-1 text-xs italic line-clamp-1 cursor-pointer" @click="toggleHighlightExpand(h)">"{{ h.comment }}"</p>
             </div>
           </template>
 
@@ -144,7 +160,7 @@
             </p>
             <div
               v-for="h in commentedHighlights" :key="h.id"
-              @click="toggleHighlightExpand(h.id)"
+              @click="toggleHighlightExpand(h)"
               class="card-hover w-full text-left p-3 space-y-1 cursor-pointer group"
             >
               <div class="flex items-center gap-2">
@@ -279,30 +295,6 @@
         </template>
       </div>
     </div>
-
-    <!-- Popover de marcação (highlight do documento) -->
-    <div v-if="activeHighlight" class="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" @click.self="activeHighlight = null">
-      <div class="bg-base-3 border border-border rounded-2xl w-full max-w-md p-6 space-y-4">
-        <div class="flex items-center gap-2">
-          <span class="w-3 h-3 rounded-full" :class="swatchClass(activeHighlight.color)" />
-          <span class="text-text-3 text-xs">Página {{ activeHighlight.page }}</span>
-        </div>
-        <p class="text-text-2 text-sm italic">"{{ activeHighlight.text }}"</p>
-        <div>
-          <label class="label">Comentário</label>
-          <textarea
-            v-model="activeHighlight.comment"
-            class="input resize-none"
-            rows="3"
-            placeholder="Adiciona um comentário..."
-          />
-        </div>
-        <div class="flex gap-2 justify-end">
-          <button @click="deleteHighlight(activeHighlight)" class="btn-ghost text-red-500 hover:bg-red-500/10 text-xs">Apagar</button>
-          <button @click="saveActiveHighlight" class="btn-primary text-xs">Guardar</button>
-        </div>
-      </div>
-    </div>
   </div>
 
   <div v-else class="flex items-center justify-center h-64 text-text-3">
@@ -341,10 +333,10 @@ const pageInput = ref(1)
 const scale = ref(1.2)
 const pendingSelection = ref(null)
 const pendingComment = ref('')
-const activeHighlight = ref(null)
 const scrollArea = ref(null)
 const isFullscreen = ref(false)
 const expandedHighlights = ref(new Set())
+const commentDrafts = reactive({})
 const highlightTab = ref('marcacoes')
 
 // Clicar em qualquer sítio fora da barra de cores cancela a marcação
@@ -365,9 +357,27 @@ function onKeydown(e) {
 onMounted(() => document.addEventListener('keydown', onKeydown))
 onUnmounted(() => document.removeEventListener('keydown', onKeydown))
 
-function toggleHighlightExpand(id) {
-  if (expandedHighlights.value.has(id)) expandedHighlights.value.delete(id)
-  else expandedHighlights.value.add(id)
+function toggleHighlightExpand(h) {
+  if (expandedHighlights.value.has(h.id)) {
+    expandedHighlights.value.delete(h.id)
+  } else {
+    expandedHighlights.value.add(h.id)
+    if (commentDrafts[h.id] === undefined) commentDrafts[h.id] = h.comment || ''
+  }
+}
+
+async function saveHighlightComment(h) {
+  const highlights = (book.value.highlights || []).map(x =>
+    x.id === h.id ? { ...x, comment: (commentDrafts[h.id] || '').trim() } : x
+  )
+  await store.update(route.params.id, { highlights })
+}
+
+async function deleteHighlightById(h) {
+  const highlights = (book.value.highlights || []).filter(x => x.id !== h.id)
+  await store.update(route.params.id, { highlights })
+  expandedHighlights.value.delete(h.id)
+  delete commentDrafts[h.id]
 }
 
 const pageEls = new Map()
@@ -502,7 +512,9 @@ async function confirmHighlight(color) {
   const highlight = {
     id: crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(),
     page: pendingSelection.value.page,
-    color,
+    // "Comentar" (sem escolher cor) usa um tom neutro por omissão — o
+    // ponto é não obrigar a decidir uma cor só para poder comentar.
+    color: color || 'yellow',
     text: pendingSelection.value.text,
     comment: pendingComment.value.trim(),
     rects: pendingSelection.value.rects,
@@ -513,24 +525,6 @@ async function confirmHighlight(color) {
   pendingComment.value = ''
   window.getSelection()?.removeAllRanges()
   await store.update(route.params.id, { highlights })
-}
-
-function onHighlightClick(h) {
-  activeHighlight.value = { ...h }
-}
-
-async function saveActiveHighlight() {
-  const highlights = (book.value.highlights || []).map(h =>
-    h.id === activeHighlight.value.id ? { ...h, comment: activeHighlight.value.comment } : h
-  )
-  await store.update(route.params.id, { highlights })
-  activeHighlight.value = null
-}
-
-async function deleteHighlight(h) {
-  const highlights = (book.value.highlights || []).filter(x => x.id !== h.id)
-  await store.update(route.params.id, { highlights })
-  activeHighlight.value = null
 }
 
 // Sort notes by page number

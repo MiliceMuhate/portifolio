@@ -157,6 +157,34 @@ function mergeLineRects(rects) {
   return merged
 }
 
+// range.getClientRects() dá um retângulo por LINHA da seleção — mas para
+// linhas totalmente selecionadas no meio de uma seleção multi-linha, o
+// browser por vezes devolve a largura da "caixa de linha" inteira (até à
+// margem do contentor de texto), não só até ao último caractere visível,
+// o que fazia a marcação ultrapassar visivelmente o texto. Em vez disso,
+// percorremos os próprios <span> de texto do pdf.js que a seleção
+// intersecta, e usamos o retângulo real de cada um (ou de uma
+// sub-seleção dentro dele, nas pontas), que corresponde sempre ao texto
+// efetivamente desenhado.
+function getPreciseSelectionRects(range, textLayerEl) {
+  const rects = []
+  const spans = textLayerEl.querySelectorAll('span')
+  for (const span of spans) {
+    if (!span.textContent || !span.textContent.trim()) continue
+    if (!range.intersectsNode(span)) continue
+
+    const spanRange = document.createRange()
+    spanRange.selectNodeContents(span)
+    if (span.contains(range.startContainer)) spanRange.setStart(range.startContainer, range.startOffset)
+    if (span.contains(range.endContainer)) spanRange.setEnd(range.endContainer, range.endOffset)
+
+    for (const r of spanRange.getClientRects()) {
+      if (r.width > 0 && r.height > 0) rects.push(r)
+    }
+  }
+  return rects
+}
+
 function onMouseUp() {
   const sel = window.getSelection()
   if (!sel || sel.isCollapsed || sel.rangeCount === 0) return
@@ -167,8 +195,7 @@ function onMouseUp() {
   if (!text) return
 
   const wrapperRect = pageWrapper.value.getBoundingClientRect()
-  const rawRects = Array.from(range.getClientRects())
-    .filter(r => r.width > 0 && r.height > 0)
+  const rawRects = getPreciseSelectionRects(range, textLayerEl.value)
     .map(r => ({
       x: (r.left - wrapperRect.left) / wrapperRect.width,
       y: (r.top - wrapperRect.top) / wrapperRect.height,
