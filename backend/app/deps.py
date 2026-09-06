@@ -1,8 +1,10 @@
 from fastapi import Header, HTTPException, status
 from firebase_admin import auth as firebase_auth
+from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
 from app.firebase_admin import get_firebase_app
+from app.models import Book
 
 
 def get_db():
@@ -11,6 +13,13 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+def get_owned_book(db: Session, book_id: str, uid: str) -> Book:
+    book = db.query(Book).filter(Book.id == book_id, Book.user_id == uid).first()
+    if not book:
+        raise HTTPException(status_code=404, detail="Livro não encontrado")
+    return book
 
 
 def get_current_uid(authorization: str = Header(default=None)) -> str:

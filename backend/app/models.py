@@ -43,6 +43,20 @@ class Book(Base):
     created_at = Column(DateTime(timezone=True), default=now, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=now, onupdate=now, nullable=False)
 
+    tutor_messages = relationship("BookTutorMessage", back_populates="book", cascade="all, delete-orphan")
+
+
+class BookTutorMessage(Base):
+    __tablename__ = "book_tutor_messages"
+
+    id = Column(String(36), primary_key=True, default=new_id)
+    book_id = Column(String(36), ForeignKey("books.id", ondelete="CASCADE"), nullable=False, index=True)
+    role = Column(String(16), nullable=False)
+    content = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=now, nullable=False)
+
+    book = relationship("Book", back_populates="tutor_messages")
+
 
 class Project(Base):
     __tablename__ = "projects"

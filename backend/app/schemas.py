@@ -55,6 +55,21 @@ class BookRead(BookBase):
     updated_at: datetime
 
 
+# ---------- Book tutor (IA) ----------
+
+class TutorMessageCreate(CamelModel):
+    content: str
+    page: Optional[int] = None
+    page_text: Optional[str] = None
+
+
+class TutorMessageRead(CamelModel):
+    id: str
+    role: str
+    content: str
+    created_at: datetime
+
+
 # ---------- Projects ----------
 
 class ProjectBase(CamelModel):

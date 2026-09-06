@@ -25,6 +25,10 @@ services:
       FIREBASE_CREDENTIALS_PATH: /run/secrets/firebase-service-account.json
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost}
       PDF_STORAGE_DIR: /data/pdfs
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-https://aws-external-anthropic.us-east-2.api.aws}
+      ANTHROPIC_WORKSPACE_ID: ${ANTHROPIC_WORKSPACE_ID}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-4-5}
     volumes:
       - ./backend/firebase-service-account.json:/run/secrets/firebase-service-account.json:ro
       - pdf_storage:/data/pdfs

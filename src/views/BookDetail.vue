@@ -119,6 +119,11 @@
                 class="px-2.5 py-1 rounded-md text-xs font-medium transition-colors"
                 :class="highlightTab === 'comentarios' ? 'bg-base-4 text-text-1' : 'text-text-3 hover:text-text-2'"
               >Comentários</button>
+              <button
+                @click="highlightTab = 'tutor'"
+                class="px-2.5 py-1 rounded-md text-xs font-medium transition-colors"
+                :class="highlightTab === 'tutor' ? 'bg-base-4 text-text-1' : 'text-text-3 hover:text-text-2'"
+              >Tutor IA</button>
             </div>
           </div>
 
@@ -158,7 +163,7 @@
           </template>
 
           <!-- Aba: só as marcações com comentário — clicar expande; o ícone leva à página -->
-          <template v-else>
+          <template v-else-if="highlightTab === 'comentarios'">
             <p v-if="commentedHighlights.length === 0" class="text-text-3 text-xs text-center py-8">
               Ainda não há comentários
             </p>
@@ -180,6 +185,36 @@
               </div>
               <p class="text-text-1 text-xs italic whitespace-pre-wrap" :class="{ 'line-clamp-2': !expandedHighlights.has(h.id) }">"{{ h.comment }}"</p>
               <p class="text-text-3 text-xs whitespace-pre-wrap" :class="{ 'line-clamp-2': !expandedHighlights.has(h.id) }">{{ h.text }}</p>
+            </div>
+          </template>
+
+          <!-- Aba: tutor de IA — conversa sobre a página atual do livro -->
+          <template v-else>
+            <div class="flex flex-col gap-2">
+              <p v-if="tutorStore.messages.length === 0" class="text-text-3 text-xs text-center py-8">
+                Pergunta o que quiseres sobre a página que estás a ler
+              </p>
+              <div
+                v-for="m in tutorStore.messages" :key="m.id"
+                class="max-w-[90%] rounded-xl px-3 py-2 text-xs whitespace-pre-wrap"
+                :class="m.role === 'user' ? 'self-end bg-accent/15 text-text-1' : 'self-start card'"
+              >{{ m.content }}</div>
+              <div v-if="tutorStore.loading" class="self-start card px-3 py-2 text-xs text-text-3 italic">A pensar...</div>
+              <p v-if="tutorStore.error" class="text-red-500 text-xs">{{ tutorStore.error }}</p>
+            </div>
+            <div class="flex gap-2 items-end">
+              <textarea
+                v-model="tutorInput"
+                @keydown.enter.exact.prevent="sendTutorMessage"
+                class="input resize-none text-xs"
+                rows="2"
+                placeholder="Pergunta ao tutor de IA sobre esta página..."
+              />
+              <button
+                @click="sendTutorMessage"
+                class="btn-primary text-xs py-1.5 px-3 shrink-0"
+                :disabled="!tutorInput.trim() || tutorStore.loading"
+              >Perguntar</button>
             </div>
           </template>
         </template>
@@ -310,6 +345,7 @@
 import { ref, shallowRef, reactive, watch, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useBooksStore } from '@/stores/books'
+import { useTutorStore } from '@/stores/tutor'
 import { usePageHeaderStore } from '@/stores/pageHeader'
 import { apiFetchBlob } from '@/api/client'
 import { getDocument } from '@/pdf/pdfjs'
@@ -317,6 +353,7 @@ import PdfPage from '@/components/PdfPage.vue'
 
 const route = useRoute()
 const store = useBooksStore()
+const tutorStore = useTutorStore()
 const pageHeader = usePageHeaderStore()
 
 const HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'red', 'purple']
@@ -343,6 +380,7 @@ const expandedHighlights = ref(new Set())
 const commentDrafts = reactive({})
 const highlightTab = ref('marcacoes')
 const noSelectableText = ref(false)
+const tutorInput = ref('')
 
 // Clicar em qualquer sítio fora da barra de cores cancela a marcação
 // pendente (a barra em si tem @mousedown.stop, por isso nunca chega aqui).
@@ -425,7 +463,10 @@ const book = computed(() => store.getById(route.params.id))
 watch(() => book.value?.title, (title) => {
   pageHeader.setHeader({ title: title || 'Sem título', showBack: true })
 }, { immediate: true })
-onUnmounted(() => pageHeader.clearHeader())
+onUnmounted(() => {
+  pageHeader.clearHeader()
+  tutorStore.clear()
+})
 
 const sortedHighlights = computed(() =>
   [...(book.value?.highlights || [])].sort((a, b) => a.page - b.page)
@@ -452,6 +493,7 @@ watch(book, (b) => {
 // Carrega o documento automaticamente assim que o livro o tiver
 watch(() => book.value?.hasPdf, (hasPdf) => {
   if (hasPdf && !pdfDoc.value) loadPdf()
+  if (hasPdf) tutorStore.loadMessages(route.params.id).catch(() => {})
 }, { immediate: true })
 
 async function loadPdf() {
@@ -518,6 +560,31 @@ function onRenderError(err) {
 // legitimamente em branco no meio do documento.
 function onTextCheck({ page, hasText }) {
   if (page === 1 && !hasText) noSelectableText.value = true
+}
+
+// O tutor de IA vê, por agora, só o texto simples da página que está a
+// ser lida — extraído aqui via getTextContent() (distinto do
+// streamTextContent() que o PdfPage.vue já usa para a camada de texto
+// invisível/seleção; este devolve só a string, sem montar DOM nenhum).
+async function sendTutorMessage() {
+  const content = tutorInput.value.trim()
+  if (!content || !pdfDoc.value) return
+  tutorInput.value = ''
+
+  let pageText = ''
+  try {
+    const page = await pdfDoc.value.getPage(currentPage.value)
+    const textContent = await page.getTextContent()
+    pageText = textContent.items.map(i => i.str).join(' ')
+  } catch {
+    // segue sem contexto de página se a extração falhar
+  }
+
+  try {
+    await tutorStore.sendMessage(route.params.id, { content, page: currentPage.value, pageText })
+  } catch {
+    // o erro já fica visível via tutorStore.error
+  }
 }
 
 async function confirmHighlight(color) {
