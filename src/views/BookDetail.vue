@@ -3,22 +3,42 @@
     <div class="grid grid-cols-1 lg:grid-cols-[1fr_260px] gap-4">
 
       <!-- Main: leitor de PDF (se houver documento) ou notas gerais -->
-      <div v-if="book.hasPdf" class="card p-0 overflow-hidden flex flex-col">
-        <!-- Barra de seleção pendente -->
-        <div v-if="pendingSelection" class="flex items-center gap-2 px-3 py-2 bg-base-2 border-b border-accent/30 shrink-0">
-          <span class="text-text-2 text-xs truncate flex-1">Marcar: "{{ pendingSelection.text }}"</span>
-          <button
-            v-for="c in HIGHLIGHT_COLORS" :key="c"
-            @click="confirmHighlight(c)"
-            class="w-5 h-5 rounded-full border border-border hover:scale-110 transition-transform"
-            :class="swatchClass(c)"
-            :title="c"
+      <div
+        v-if="book.hasPdf"
+        class="card p-0 overflow-hidden flex flex-col"
+        :class="isFullscreen ? 'fixed inset-0 z-50 rounded-none' : ''"
+      >
+        <!-- Seleção pendente: marcar e/ou comentar num só passo -->
+        <div
+          v-if="pendingSelection"
+          @mousedown.stop
+          class="p-3 bg-base-2 border-b border-accent/30 shrink-0 space-y-2"
+        >
+          <p class="text-text-2 text-xs italic line-clamp-2">"{{ pendingSelection.text }}"</p>
+          <textarea
+            v-model="pendingComment"
+            class="input resize-none text-xs"
+            rows="2"
+            placeholder="Comentário (opcional)..."
           />
-          <button @click="pendingSelection = null" class="btn-ghost text-xs py-1">Cancelar</button>
+          <div class="flex items-center gap-2">
+            <span class="text-text-3 text-xs shrink-0">Marcar com:</span>
+            <button
+              v-for="c in HIGHLIGHT_COLORS" :key="c"
+              @click="confirmHighlight(c)"
+              class="w-5 h-5 rounded-full border border-border hover:scale-110 transition-transform"
+              :class="swatchClass(c)"
+              :title="c"
+            />
+          </div>
         </div>
 
         <!-- Corpo do leitor: scroll contínuo por todas as páginas -->
-        <div ref="scrollArea" class="relative overflow-auto bg-base-2" style="height: calc(100vh - 90px);">
+        <div
+          ref="scrollArea"
+          class="relative overflow-auto bg-base-2"
+          :style="{ height: isFullscreen ? '100vh' : 'calc(100vh - 90px)' }"
+        >
           <div v-if="pdfLoading" class="text-text-3 text-sm py-20 text-center">A carregar documento...</div>
           <div v-else-if="pdfError" class="text-red-500 text-sm py-20 text-center">{{ pdfError }}</div>
           <div v-else-if="pdfDoc" class="flex flex-col items-center gap-4 p-6">
@@ -31,7 +51,6 @@
               :scale="scale"
               :highlights="highlightsForPage(n)"
               @highlight-request="onHighlightRequest"
-              @highlight-click="onHighlightClick"
               @render-error="onRenderError"
               @in-view="onPageInView"
             />
@@ -50,6 +69,14 @@
               class="input w-14 text-center py-1 shrink-0"
             />
             <span class="text-text-3 text-xs shrink-0">/ {{ pdfDoc?.numPages || '…' }}</span>
+            <button
+              @click="isFullscreen = !isFullscreen"
+              class="btn-ghost px-2 py-1 shrink-0"
+              :title="isFullscreen ? 'Sair de ecrã inteiro' : 'Ecrã inteiro'"
+            >
+              <svg v-if="!isFullscreen" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-5v4m0-4h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/></svg>
+              <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 9V5m0 4H5m4 0L4 4m11 5V5m0 4h4m-4 0l5-5M9 15v4m0-4H5m4 0l-5 5m11-5v4m0-4h4m-4 0l5 5"/></svg>
+            </button>
           </div>
         </div>
       </div>
@@ -69,25 +96,72 @@
       <!-- Painel lateral: marcações do PDF, ou anotações por página -->
       <div class="space-y-3">
         <template v-if="book.hasPdf">
-          <h3 class="section-title text-sm">
-            Marcações
-            <span v-if="(book.highlights || []).length" class="text-xs px-1.5 py-0.5 rounded-full bg-accent/15 text-accent ml-1">{{ book.highlights.length }}</span>
-          </h3>
-          <p v-if="sortedHighlights.length === 0" class="text-text-3 text-xs text-center py-8">
-            Seleciona texto no documento para marcar
-          </p>
-          <button
-            v-for="h in sortedHighlights" :key="h.id"
-            @click="jumpToHighlight(h)"
-            class="card-hover w-full text-left p-3 space-y-1 block"
-          >
-            <div class="flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="swatchClass(h.color)" />
-              <span class="text-text-3 text-xs">p. {{ h.page }}</span>
+          <div class="flex items-center justify-between">
+            <div class="flex gap-1 bg-base-2 p-1 rounded-lg w-fit">
+              <button
+                @click="highlightTab = 'marcacoes'"
+                class="px-2.5 py-1 rounded-md text-xs font-medium transition-colors"
+                :class="highlightTab === 'marcacoes' ? 'bg-base-4 text-text-1' : 'text-text-3 hover:text-text-2'"
+              >Marcações</button>
+              <button
+                @click="highlightTab = 'comentarios'"
+                class="px-2.5 py-1 rounded-md text-xs font-medium transition-colors"
+                :class="highlightTab === 'comentarios' ? 'bg-base-4 text-text-1' : 'text-text-3 hover:text-text-2'"
+              >Comentários</button>
             </div>
-            <p class="text-text-2 text-xs line-clamp-2">{{ h.text }}</p>
-            <p v-if="h.comment" class="text-text-1 text-xs italic line-clamp-2">"{{ h.comment }}"</p>
-          </button>
+          </div>
+
+          <!-- Aba: todas as marcações (editar/apagar acontece só aqui) -->
+          <template v-if="highlightTab === 'marcacoes'">
+            <p v-if="sortedHighlights.length === 0" class="text-text-3 text-xs text-center py-8">
+              Seleciona texto no documento para marcar
+            </p>
+            <div
+              v-for="h in sortedHighlights" :key="h.id"
+              @click="toggleHighlightExpand(h.id)"
+              class="card-hover w-full text-left p-3 space-y-1 cursor-pointer group"
+            >
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="swatchClass(h.color)" />
+                <span class="text-text-3 text-xs flex-1">p. {{ h.page }}</span>
+                <button
+                  @click.stop="onHighlightClick(h)"
+                  class="opacity-0 group-hover:opacity-100 transition-opacity text-text-3 hover:text-text-1 shrink-0"
+                  title="Editar comentário ou apagar"
+                >
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                </button>
+              </div>
+              <p class="text-text-2 text-xs whitespace-pre-wrap" :class="{ 'line-clamp-2': !expandedHighlights.has(h.id) }">{{ h.text }}</p>
+              <p v-if="h.comment" class="text-text-1 text-xs italic whitespace-pre-wrap" :class="{ 'line-clamp-2': !expandedHighlights.has(h.id) }">"{{ h.comment }}"</p>
+            </div>
+          </template>
+
+          <!-- Aba: só as marcações com comentário — clicar expande; o ícone leva à página -->
+          <template v-else>
+            <p v-if="commentedHighlights.length === 0" class="text-text-3 text-xs text-center py-8">
+              Ainda não há comentários
+            </p>
+            <div
+              v-for="h in commentedHighlights" :key="h.id"
+              @click="toggleHighlightExpand(h.id)"
+              class="card-hover w-full text-left p-3 space-y-1 cursor-pointer group"
+            >
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="swatchClass(h.color)" />
+                <span class="text-text-3 text-xs flex-1">p. {{ h.page }}</span>
+                <button
+                  @click.stop="goToPage(h.page)"
+                  class="opacity-0 group-hover:opacity-100 transition-opacity text-text-3 hover:text-accent shrink-0"
+                  title="Ir à página"
+                >
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"/></svg>
+                </button>
+              </div>
+              <p class="text-text-1 text-xs italic whitespace-pre-wrap" :class="{ 'line-clamp-2': !expandedHighlights.has(h.id) }">"{{ h.comment }}"</p>
+              <p class="text-text-3 text-xs whitespace-pre-wrap" :class="{ 'line-clamp-2': !expandedHighlights.has(h.id) }">{{ h.text }}</p>
+            </div>
+          </template>
         </template>
 
         <template v-else>
@@ -237,7 +311,7 @@
 </template>
 
 <script setup>
-import { ref, shallowRef, reactive, watch, computed, onUnmounted } from 'vue'
+import { ref, shallowRef, reactive, watch, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useBooksStore } from '@/stores/books'
 import { usePageHeaderStore } from '@/stores/pageHeader'
@@ -266,8 +340,35 @@ const currentPage = ref(1)
 const pageInput = ref(1)
 const scale = ref(1.2)
 const pendingSelection = ref(null)
+const pendingComment = ref('')
 const activeHighlight = ref(null)
 const scrollArea = ref(null)
+const isFullscreen = ref(false)
+const expandedHighlights = ref(new Set())
+const highlightTab = ref('marcacoes')
+
+// Clicar em qualquer sítio fora da barra de cores cancela a marcação
+// pendente (a barra em si tem @mousedown.stop, por isso nunca chega aqui).
+function onDocumentMouseDown() {
+  if (pendingSelection.value) {
+    pendingSelection.value = null
+    pendingComment.value = ''
+    window.getSelection()?.removeAllRanges()
+  }
+}
+onMounted(() => document.addEventListener('mousedown', onDocumentMouseDown))
+onUnmounted(() => document.removeEventListener('mousedown', onDocumentMouseDown))
+
+function onKeydown(e) {
+  if (e.key === 'Escape' && isFullscreen.value) isFullscreen.value = false
+}
+onMounted(() => document.addEventListener('keydown', onKeydown))
+onUnmounted(() => document.removeEventListener('keydown', onKeydown))
+
+function toggleHighlightExpand(id) {
+  if (expandedHighlights.value.has(id)) expandedHighlights.value.delete(id)
+  else expandedHighlights.value.add(id)
+}
 
 const pageEls = new Map()
 function setPageEl(n, componentInstance) {
@@ -313,6 +414,9 @@ onUnmounted(() => pageHeader.clearHeader())
 
 const sortedHighlights = computed(() =>
   [...(book.value?.highlights || [])].sort((a, b) => a.page - b.page)
+)
+const commentedHighlights = computed(() =>
+  sortedHighlights.value.filter(h => h.comment)
 )
 function highlightsForPage(n) {
   return (book.value?.highlights || []).filter(h => h.page === n)
@@ -375,6 +479,7 @@ function onPageInView(n) {
   currentPage.value = n
   pageInput.value = n
   pendingSelection.value = null
+  pendingComment.value = ''
 
   if (book.value?.status === 'lendo') {
     clearTimeout(progressTimeout)
@@ -399,12 +504,14 @@ async function confirmHighlight(color) {
     page: pendingSelection.value.page,
     color,
     text: pendingSelection.value.text,
-    comment: '',
+    comment: pendingComment.value.trim(),
     rects: pendingSelection.value.rects,
     createdAt: new Date().toISOString(),
   }
   const highlights = [...(book.value.highlights || []), highlight]
   pendingSelection.value = null
+  pendingComment.value = ''
+  window.getSelection()?.removeAllRanges()
   await store.update(route.params.id, { highlights })
 }
 
@@ -424,10 +531,6 @@ async function deleteHighlight(h) {
   const highlights = (book.value.highlights || []).filter(x => x.id !== h.id)
   await store.update(route.params.id, { highlights })
   activeHighlight.value = null
-}
-
-function jumpToHighlight(h) {
-  goToPage(h.page)
 }
 
 // Sort notes by page number

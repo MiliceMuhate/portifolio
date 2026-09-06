@@ -46,14 +46,11 @@ const route = useRoute()
 // Desktop começa com a sidebar aberta; mobile começa fechada (drawer)
 const sidebarOpen = ref(window.matchMedia('(min-width: 1024px)').matches)
 
+// O utilizador é que fecha o menu quando quiser (clique no ✕, no
+// backdrop, ou no botão de alternar) — a única exceção é abrir um
+// livro, que fecha automaticamente para maximizar o espaço de leitura.
 watch(() => route.name, () => {
-  if (window.matchMedia('(max-width: 1023px)').matches) {
-    // Mobile: fecha sempre o drawer ao navegar
-    sidebarOpen.value = false
-  } else if (route.name === 'BookDetail') {
-    // Desktop: fecha automaticamente ao abrir um livro, para maximizar o espaço de leitura
-    sidebarOpen.value = false
-  }
+  if (route.name === 'BookDetail') sidebarOpen.value = false
 })
 
 onMounted(() => {

@@ -1,1 +1,0 @@
-import{A as n,r as t}from"./index-NNGX_MUS.js";const c=n("pageHeader",()=>{const e=t(""),a=t(!1);function r({title:o="",showBack:l=!1}={}){e.value=o,a.value=l}function s(){e.value="",a.value=!1}return{title:e,showBack:a,setHeader:r,clearHeader:s}});export{c as u};

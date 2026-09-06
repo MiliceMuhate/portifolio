@@ -14,11 +14,9 @@
       <div
         v-for="(rect, i) in h.rects"
         :key="`${h.id}-${i}`"
-        class="absolute cursor-pointer mix-blend-multiply rounded-sm"
+        class="absolute pointer-events-none mix-blend-multiply rounded-sm"
         :class="colorClass(h.color)"
         :style="rectStyle(rect)"
-        :title="h.comment || h.text"
-        @click.stop="$emit('highlight-click', h)"
       />
     </template>
   </div>
@@ -34,7 +32,7 @@ const props = defineProps({
   scale: { type: Number, required: true },
   highlights: { type: Array, default: () => [] },
 })
-const emit = defineEmits(['highlight-request', 'highlight-click', 'render-error', 'in-view'])
+const emit = defineEmits(['highlight-request', 'render-error', 'in-view'])
 
 const pageWrapper = ref(null)
 const canvasEl = ref(null)
@@ -133,6 +131,32 @@ async function renderPage() {
   rendered.value = true
 }
 
+// Funde fragmentos de retângulos que pertencem à mesma linha (o
+// getClientRects() de uma seleção devolve muitas vezes um rect por
+// span/palavra, que se tocam ou sobrepõem ligeiramente nas bordas —
+// sem isto, cada fragmento pintado por cima do outro com blend
+// "multiply" escurecia essas zonas, dando o efeito de "vários tons").
+function mergeLineRects(rects) {
+  const sorted = [...rects].sort((a, b) => a.y - b.y)
+  const merged = []
+  for (const r of sorted) {
+    const last = merged[merged.length - 1]
+    if (last && r.y < last.y + last.height * 0.6) {
+      const x0 = Math.min(last.x, r.x)
+      const y0 = Math.min(last.y, r.y)
+      const x1 = Math.max(last.x + last.width, r.x + r.width)
+      const y1 = Math.max(last.y + last.height, r.y + r.height)
+      last.x = x0
+      last.y = y0
+      last.width = x1 - x0
+      last.height = y1 - y0
+    } else {
+      merged.push({ ...r })
+    }
+  }
+  return merged
+}
+
 function onMouseUp() {
   const sel = window.getSelection()
   if (!sel || sel.isCollapsed || sel.rangeCount === 0) return
@@ -143,7 +167,7 @@ function onMouseUp() {
   if (!text) return
 
   const wrapperRect = pageWrapper.value.getBoundingClientRect()
-  const rects = Array.from(range.getClientRects())
+  const rawRects = Array.from(range.getClientRects())
     .filter(r => r.width > 0 && r.height > 0)
     .map(r => ({
       x: (r.left - wrapperRect.left) / wrapperRect.width,
@@ -151,10 +175,12 @@ function onMouseUp() {
       width: r.width / wrapperRect.width,
       height: r.height / wrapperRect.height,
     }))
-  if (!rects.length) return
+  if (!rawRects.length) return
 
-  emit('highlight-request', { text, rects, page: props.pageNumber })
-  sel.removeAllRanges()
+  // A seleção nativa do browser fica visível (não se limpa aqui) para o
+  // utilizador ver exatamente o que marcou enquanto escolhe a cor — só é
+  // limpa quando escolhe uma cor ou clica para fora (ver BookDetail.vue).
+  emit('highlight-request', { text, rects: mergeLineRects(rawRects), page: props.pageNumber })
 }
 
 let viewObserver = null
