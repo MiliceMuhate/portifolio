@@ -32,7 +32,7 @@ const props = defineProps({
   scale: { type: Number, required: true },
   highlights: { type: Array, default: () => [] },
 })
-const emit = defineEmits(['highlight-request', 'render-error', 'in-view'])
+const emit = defineEmits(['highlight-request', 'render-error', 'in-view', 'text-check'])
 
 const pageWrapper = ref(null)
 const canvasEl = ref(null)
@@ -142,6 +142,12 @@ async function renderPage() {
     console.error('Erro ao desenhar a camada de texto do PDF:', err)
   }
   rendered.value = true
+
+  // PDFs digitalizados/imagem não têm nenhum texto extraível — sem isto,
+  // a marcação de texto simplesmente não faz nada nessas páginas, sem
+  // explicação nenhuma ao utilizador.
+  const hasText = [...textLayerDiv.querySelectorAll('span')].some(s => s.textContent.trim())
+  emit('text-check', { page: props.pageNumber, hasText })
 }
 
 // Funde fragmentos de retângulos que pertencem à mesma linha (o

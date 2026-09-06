@@ -49,6 +49,9 @@
           <div v-if="pdfLoading" class="text-text-3 text-sm py-20 text-center">A carregar documento...</div>
           <div v-else-if="pdfError" class="text-red-500 text-sm py-20 text-center">{{ pdfError }}</div>
           <div v-else-if="pdfDoc" class="flex flex-col items-center gap-4 p-6">
+            <p v-if="noSelectableText" class="w-full max-w-2xl text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+              Este documento parece ser digitalizado (imagem), sem texto selecionável — não é possível marcar ou comentar trechos de texto nele.
+            </p>
             <PdfPage
               v-for="n in pdfDoc.numPages"
               :key="n"
@@ -60,6 +63,7 @@
               @highlight-request="onHighlightRequest"
               @render-error="onRenderError"
               @in-view="onPageInView"
+              @text-check="onTextCheck"
             />
           </div>
 
@@ -338,6 +342,7 @@ const isFullscreen = ref(false)
 const expandedHighlights = ref(new Set())
 const commentDrafts = reactive({})
 const highlightTab = ref('marcacoes')
+const noSelectableText = ref(false)
 
 // Clicar em qualquer sítio fora da barra de cores cancela a marcação
 // pendente (a barra em si tem @mousedown.stop, por isso nunca chega aqui).
@@ -452,6 +457,7 @@ watch(() => book.value?.hasPdf, (hasPdf) => {
 async function loadPdf() {
   pdfLoading.value = true
   pdfError.value = ''
+  noSelectableText.value = false
   try {
     const buffer = await apiFetchBlob(`/api/books/${route.params.id}/pdf`)
     pdfDoc.value = await getDocument({ data: buffer }).promise
@@ -505,6 +511,13 @@ function onHighlightRequest({ text, rects, page }) {
 
 function onRenderError(err) {
   pdfError.value = `Não foi possível desenhar uma página do documento (${err?.message || 'erro desconhecido'}).`
+}
+
+// Verifica-se só a página 1: chega para distinguir um PDF de texto normal
+// de um digitalizado/imagem, sem arriscar falsos positivos em páginas
+// legitimamente em branco no meio do documento.
+function onTextCheck({ page, hasText }) {
+  if (page === 1 && !hasText) noSelectableText.value = true
 }
 
 async function confirmHighlight(color) {
