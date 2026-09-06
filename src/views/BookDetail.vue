@@ -1,14 +1,6 @@
 <template>
-  <div v-if="book" class="max-w-6xl space-y-2">
-    <!-- Header -->
-    <div class="flex items-center gap-2">
-      <button @click="router.back()" class="btn-ghost shrink-0 p-1.5">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
-      </button>
-      <h1 class="flex-1 text-sm font-semibold text-text-1 truncate">{{ form.title || 'Sem título' }}</h1>
-    </div>
-
-    <div class="grid grid-cols-1 lg:grid-cols-[280px_1fr_320px] gap-5">
+  <div v-if="book">
+    <div class="grid grid-cols-1 lg:grid-cols-[260px_1fr_260px] gap-4">
 
       <!-- Left sidebar: detalhes do livro -->
       <div class="space-y-4">
@@ -147,7 +139,7 @@
         </div>
 
         <!-- Corpo do leitor (a barra de zoom/páginas fica fixa no fundo, dentro deste scroll) -->
-        <div class="relative overflow-auto bg-base-2" style="height: calc(100vh - 150px);">
+        <div class="relative overflow-auto bg-base-2" style="height: calc(100vh - 90px);">
           <div class="flex justify-center p-6">
             <div v-if="pdfLoading" class="text-text-3 text-sm py-20">A carregar PDF...</div>
             <div v-else-if="pdfError" class="text-red-500 text-sm py-20">{{ pdfError }}</div>
@@ -364,9 +356,10 @@
 </template>
 
 <script setup>
-import { ref, shallowRef, reactive, watch, computed } from 'vue'
+import { ref, shallowRef, reactive, watch, computed, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useBooksStore } from '@/stores/books'
+import { usePageHeaderStore } from '@/stores/pageHeader'
 import { apiFetchBlob } from '@/api/client'
 import { getDocument } from '@/pdf/pdfjs'
 import ProgressBar from '@/components/ProgressBar.vue'
@@ -375,6 +368,7 @@ import PdfPage from '@/components/PdfPage.vue'
 const route = useRoute()
 const router = useRouter()
 const store = useBooksStore()
+const pageHeader = usePageHeaderStore()
 
 const HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'red', 'purple']
 
@@ -427,6 +421,11 @@ function swatchClass(color) {
 }
 
 const book = computed(() => store.getById(route.params.id))
+
+watch(() => book.value?.title, (title) => {
+  pageHeader.setHeader({ title: title || 'Sem título', showBack: true })
+}, { immediate: true })
+onUnmounted(() => pageHeader.clearHeader())
 
 const sortedHighlights = computed(() =>
   [...(book.value?.highlights || [])].sort((a, b) => a.page - b.page)
