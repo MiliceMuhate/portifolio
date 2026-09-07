@@ -8,35 +8,52 @@
         class="card p-0 overflow-hidden flex flex-col"
         :class="isFullscreen ? 'fixed inset-0 z-50 rounded-none' : ''"
       >
-        <!-- Seleção pendente: marcar e/ou comentar num só passo -->
+        <!-- Seleção pendente: marcar, comentar, ou perguntar à IA -->
         <div
           v-if="pendingSelection"
           @mousedown.stop
           class="p-3 bg-base-2 border-b border-accent/30 shrink-0 space-y-2"
         >
           <p class="text-text-2 text-xs italic line-clamp-2">"{{ pendingSelection.text }}"</p>
-          <textarea
-            v-model="pendingComment"
-            class="input resize-none text-xs"
-            rows="2"
-            placeholder="Comentário (opcional)..."
-          />
-          <div class="flex items-center gap-2">
-            <span class="text-text-3 text-xs shrink-0">Marcar com:</span>
-            <button
-              v-for="c in HIGHLIGHT_COLORS" :key="c"
-              @click="confirmHighlight(c)"
-              class="w-5 h-5 rounded-full border border-border hover:scale-110 transition-transform"
-              :class="swatchClass(c)"
-              :title="c"
+
+          <template v-if="!showAiActions">
+            <textarea
+              v-model="pendingComment"
+              class="input resize-none text-xs"
+              rows="2"
+              placeholder="Comentário (opcional)..."
             />
-            <div class="flex-1"></div>
+            <div class="flex items-center gap-2">
+              <span class="text-text-3 text-xs shrink-0">Marcar com:</span>
+              <button
+                v-for="c in HIGHLIGHT_COLORS" :key="c"
+                @click="confirmHighlight(c)"
+                class="w-5 h-5 rounded-full border border-border hover:scale-110 transition-transform"
+                :class="swatchClass(c)"
+                :title="c"
+              />
+              <div class="flex-1"></div>
+              <button
+                @click="showAiActions = true"
+                class="btn-secondary text-xs py-1 px-2 shrink-0"
+              >🤖 Perguntar à IA</button>
+              <button
+                @click="confirmHighlight(null)"
+                class="btn-secondary text-xs py-1 px-2 shrink-0"
+                :disabled="!pendingComment.trim()"
+                title="Guardar só o comentário, sem escolher cor"
+              >Comentar</button>
+            </div>
+          </template>
+
+          <!-- Perguntas rápidas ao tutor de IA sobre o trecho selecionado -->
+          <div v-else class="space-y-1.5">
+            <button @click="showAiActions = false" class="text-text-3 hover:text-text-2 text-xs">← Voltar</button>
             <button
-              @click="confirmHighlight(null)"
-              class="btn-secondary text-xs py-1 px-2 shrink-0"
-              :disabled="!pendingComment.trim()"
-              title="Guardar só o comentário, sem escolher cor"
-            >Comentar</button>
+              v-for="action in AI_QUICK_ACTIONS" :key="action.key"
+              @click="askAiAboutSelection(action)"
+              class="btn-ghost w-full justify-start text-xs py-1.5 bg-base-3"
+            >{{ action.emoji }} {{ action.label }}</button>
           </div>
         </div>
 
@@ -393,6 +410,14 @@ const commentDrafts = reactive({})
 const highlightTab = ref('marcacoes')
 const noSelectableText = ref(false)
 const tutorInput = ref('')
+const showAiActions = ref(false)
+
+const AI_QUICK_ACTIONS = [
+  { key: 'explicar', emoji: '💡', label: 'Explique', prompt: text => `Explica isto, por favor: "${text}"` },
+  { key: 'exemplo', emoji: '🔍', label: 'Dê um exemplo', prompt: text => `Dá-me um exemplo prático relacionado com isto: "${text}"` },
+  { key: 'simples', emoji: '🧒', label: 'Explique de forma simples', prompt: text => `Explica isto de forma simples, como se estivesses a explicar a um principiante: "${text}"` },
+  { key: 'pergunta', emoji: '❓', label: 'Faça-me uma pergunta', prompt: text => `Faz-me uma pergunta sobre isto, para eu testar se percebi bem: "${text}"` },
+]
 
 // Clicar em qualquer sítio fora da barra de cores cancela a marcação
 // pendente (a barra em si tem @mousedown.stop, por isso nunca chega aqui).
@@ -400,6 +425,7 @@ function onDocumentMouseDown() {
   if (pendingSelection.value) {
     pendingSelection.value = null
     pendingComment.value = ''
+    showAiActions.value = false
     window.getSelection()?.removeAllRanges()
   }
 }
@@ -578,22 +604,47 @@ function onTextCheck({ page, hasText }) {
 // ser lida — extraído aqui via getTextContent() (distinto do
 // streamTextContent() que o PdfPage.vue já usa para a camada de texto
 // invisível/seleção; este devolve só a string, sem montar DOM nenhum).
+async function extractPageText(pageNumber) {
+  if (!pdfDoc.value) return ''
+  try {
+    const page = await pdfDoc.value.getPage(pageNumber)
+    const textContent = await page.getTextContent()
+    return textContent.items.map(i => i.str).join(' ')
+  } catch {
+    // segue sem contexto de página se a extração falhar
+    return ''
+  }
+}
+
 async function sendTutorMessage() {
   const content = tutorInput.value.trim()
   if (!content || !pdfDoc.value) return
   tutorInput.value = ''
 
-  let pageText = ''
-  try {
-    const page = await pdfDoc.value.getPage(currentPage.value)
-    const textContent = await page.getTextContent()
-    pageText = textContent.items.map(i => i.str).join(' ')
-  } catch {
-    // segue sem contexto de página se a extração falhar
-  }
-
+  const pageText = await extractPageText(currentPage.value)
   try {
     await tutorStore.sendMessage(route.params.id, { content, page: currentPage.value, pageText })
+  } catch {
+    // o erro já fica visível via tutorStore.error
+  }
+}
+
+// Pergunta rápida ao tutor de IA sobre o trecho selecionado (ver a barra
+// de seleção pendente) — muda logo para a aba do tutor para a pessoa ver
+// a conversa a acontecer.
+async function askAiAboutSelection(action) {
+  if (!pendingSelection.value) return
+  const { text, page } = pendingSelection.value
+
+  pendingSelection.value = null
+  pendingComment.value = ''
+  showAiActions.value = false
+  window.getSelection()?.removeAllRanges()
+  highlightTab.value = 'tutor'
+
+  const pageText = await extractPageText(page)
+  try {
+    await tutorStore.sendMessage(route.params.id, { content: action.prompt(text), page, pageText })
   } catch {
     // o erro já fica visível via tutorStore.error
   }
