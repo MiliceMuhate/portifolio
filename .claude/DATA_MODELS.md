@@ -43,12 +43,20 @@ JSON/JSONB — o `PATCH` recebe o array completo e substitui-o.
   pageNotes: [{ id, title, pages, type, content, createdAt }],
   hasPdf, pdfOriginalName,
   highlights: [{ id, page, color, text, comment, rects, createdAt }],
+  // Onboarding do livro — tutor de IA v1.5 (.claude/tutor/02 §1, 04, 12)
+  learningGoal,     // texto livre, "porquê este livro" (formulário na folha do tutor)
+  regime,           // 'auto' | 'avaliacao' — define a integridade do tutor
+  examDate,         // opcional, string
+  studyId,          // FK opcional para studies.id (ON DELETE SET NULL)
   createdAt, updatedAt }
 ```
 
 `pageNotes.type` / `highlights` não têm `type`, mas as notas por página
 (livros) e por capítulo (estudos) partilham os mesmos valores de tipo:
-`'nota' | 'citação' | 'resumo' | 'dúvida' | 'destaque'`.
+`'nota' | 'citação' | 'resumo' | 'dúvida' | 'destaque'` — mais dois usados
+só pelo tutor de IA em livros com PDF: `'explicacao'` (blocos guardados via
+"Guardar na margem", preserva `blocks`/`excerpt`) e `'resumo'` reaproveitado
+pelo fecho de sessão ("o que levas daqui?", ver `study_sessions` abaixo).
 
 ### Mensagens do tutor de IA (`book_tutor_messages`)
 
@@ -60,12 +68,47 @@ array substituiria) seria desperdício. FK `book_id` com
 
 ```
 GET  /api/books/{id}/tutor/messages   → histórico ordenado por createdAt asc
-POST /api/books/{id}/tutor/messages   → { content, page?, pageText? } → devolve só a resposta do assistente
+POST /api/books/{id}/tutor/messages   → { content, page?, pageText?, selection?, sessionId?, action? } → devolve só a resposta do assistente
 ```
 ```js
 { id, role,        // 'user' | 'assistant'
-  content, createdAt }
+  content,         // 'user': o texto tal qual; 'assistant': serialização legível de todos os blocos de texto do turno (não só o resumo)
+  blocks,          // [v1.5] array de blocos tipados — null em mensagens 'user' e em respostas anteriores à coluna existir
+  meta,            // [v1.5] JSON nunca mostrado ao leitor — alimenta learner_events (.claude/tutor/04 §4.3); null em 'user'
+  sessionId,       // [v1.5] FK opcional para study_sessions.id
+  page, selection, // [v1.5] página e trecho seleccionado em que a mensagem foi feita
+  createdAt }
 ```
+
+Tipos de bloco (`blocks[].tipo`): `resumo | lista | escada | analogia |
+codigo | quiz | referencias | pergunta | feedback | citacao` — ver
+`backend/app/tutor/blocks_schema.py` para a forma exacta de cada um e a
+disciplina de composição (máx. 3 blocos, 1 de ensino, 1 pergunta/quiz no
+fim). `action: 'fechar_sessao'` é o turno especial do fecho de sessão (doc
+02 §5) — o `content` nesse caso é só um marcador, não texto do leitor.
+
+### Sessões de estudo (`study_sessions`) — tutor de IA v1.5
+
+```
+POST  /api/sessions        → { bookId, goal?, mode?, plannedMinutes? } → cria e devolve
+PATCH /api/sessions/{id}   → { summary } → fecha (closedAt = agora)
+```
+```js
+{ id, bookId, goal, mode, plannedMinutes,
+  startedAt, closedAt,   // closedAt null = sessão aberta/abandonada
+  summary,               // JSON, preenchido no fecho — ex: { nextStep }
+  createdAt }
+```
+Criada lazily (primeira mensagem do tutor num livro sem sessão activa),
+não ao abrir a folha — ver `stores/sessions.js` (sob demanda, como
+`stores/tutor.js`, sem `subscribe()` global).
+
+### `learner_profile` e `learner_events` — tutor de IA v1.5
+
+`learner_profile`: uma linha por utilizador (não por livro), criada
+lazily no primeiro turno do tutor. `learner_events`: só inserção, nunca
+UPDATE — alimentado pelo `meta` de cada turno (`app/tutor/meta.py`), sem
+endpoint próprio ainda (consultado directamente na BD).
 
 ### Projectos (`projects`)
 ```js

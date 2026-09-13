@@ -16,7 +16,7 @@ export const useTutorStore = defineStore('tutor', () => {
     error.value = ''
   }
 
-  async function sendMessage(bookId, { content, page, pageText, excerpt }) {
+  async function sendMessage(bookId, { content, page, pageText, excerpt, sessionId, action }) {
     const userMessage = {
       id: `local-${Date.now()}`,
       role: 'user',
@@ -24,10 +24,13 @@ export const useTutorStore = defineStore('tutor', () => {
       page,
       // Trecho original seleccionado no documento (só quando a pergunta
       // nasce de uma seleção, ver askAiAboutSelection em BookDetail.vue) —
-      // permite à folha de explicação mostrar de que texto se trata,
-      // já que `content` é sempre a mesma frase-molde ("Explica isto,
-      // por favor: ...") e não distingue perguntas entre si.
+      // permite à folha de explicação mostrar de que texto se trata, já
+      // que `content` pode ser sempre a mesma frase-molde. Tutor v1.5:
+      // agora vai também para o backend como `selection` (persistido a
+      // sério — antes só existia neste objecto local, perdido a cada
+      // reload).
       excerpt,
+      sessionId,
       createdAt: new Date().toISOString(),
     }
     messages.value.push(userMessage)
@@ -36,9 +39,10 @@ export const useTutorStore = defineStore('tutor', () => {
     try {
       const reply = await apiFetch(`/api/books/${bookId}/tutor/messages`, {
         method: 'POST',
-        body: { content, page, pageText },
+        body: { content, page, pageText, selection: excerpt, sessionId, action },
       })
       messages.value.push(reply)
+      return reply
     } catch (err) {
       messages.value = messages.value.filter(m => m.id !== userMessage.id)
       error.value = err.message || 'Não foi possível falar com o tutor de IA.'
@@ -53,10 +57,10 @@ export const useTutorStore = defineStore('tutor', () => {
   // grava-a na mesma (conta para o histórico de conversa de perguntas
   // futuras), mas no cliente ela substitui o conteúdo do chip de origem em
   // vez de criar um chip novo (ver TutorPanel.vue `overrides`).
-  async function regenerate(bookId, { content, page, pageText }) {
+  async function regenerate(bookId, { content, page, pageText, sessionId }) {
     return apiFetch(`/api/books/${bookId}/tutor/messages`, {
       method: 'POST',
-      body: { content, page, pageText },
+      body: { content, page, pageText, sessionId },
     })
   }
 

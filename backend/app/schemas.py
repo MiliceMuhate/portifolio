@@ -25,6 +25,11 @@ class BookBase(CamelModel):
     notes: str = ""
     page_notes: list[dict[str, Any]] = []
     highlights: list[dict[str, Any]] = []
+    # Onboarding do livro — tutor de IA v1.5 (.claude/tutor/02 §1, 12)
+    learning_goal: str = ""
+    regime: str = "auto"
+    exam_date: str = ""
+    study_id: Optional[str] = None
 
 
 class BookCreate(BookBase):
@@ -45,6 +50,10 @@ class BookUpdate(CamelModel):
     notes: Optional[str] = None
     page_notes: Optional[list[dict[str, Any]]] = None
     highlights: Optional[list[dict[str, Any]]] = None
+    learning_goal: Optional[str] = None
+    regime: Optional[str] = None
+    exam_date: Optional[str] = None
+    study_id: Optional[str] = None
 
 
 class BookRead(BookBase):
@@ -61,6 +70,13 @@ class TutorMessageCreate(CamelModel):
     content: str
     page: Optional[int] = None
     page_text: Optional[str] = None
+    # v1.5 (.claude/tutor/04, 12): trecho seleccionado (persistido a sério,
+    # substitui o campo client-only `excerpt` que o frontend usava antes),
+    # sessão activa, e uma acção especial (ex: 'fechar_sessao') que o
+    # orquestrador trata de forma diferente de uma pergunta normal.
+    selection: Optional[str] = None
+    session_id: Optional[str] = None
+    action: Optional[str] = None
 
 
 class TutorMessageRead(CamelModel):
@@ -68,7 +84,52 @@ class TutorMessageRead(CamelModel):
     role: str
     content: str
     blocks: Optional[list[dict[str, Any]]] = None
+    meta: Optional[dict[str, Any]] = None
+    session_id: Optional[str] = None
+    page: Optional[int] = None
+    selection: Optional[str] = None
     created_at: datetime
+
+
+# ---------- Tutor v1.5: sessões, perfil do aprendiz ----------
+
+class StudySessionCreate(CamelModel):
+    book_id: str
+    goal: str = "livre"
+    mode: str = "leitura_acompanhada"
+    planned_minutes: Optional[int] = None
+
+
+class StudySessionUpdate(CamelModel):
+    summary: Optional[dict[str, Any]] = None
+
+
+class StudySessionRead(CamelModel):
+    id: str
+    book_id: str
+    goal: str
+    mode: str
+    planned_minutes: Optional[int] = None
+    started_at: datetime
+    closed_at: Optional[datetime] = None
+    summary: Optional[dict[str, Any]] = None
+    created_at: datetime
+
+
+class LearnerProfileUpdate(CamelModel):
+    tutor_initiative: Optional[str] = None
+    interests: Optional[list[str]] = None
+
+
+class LearnerProfileRead(CamelModel):
+    id: str
+    tutor_initiative: str
+    interests: list[str] = []
+    style: dict[str, Any] = {}
+    habits: dict[str, Any] = {}
+    metacognition: dict[str, Any] = {}
+    created_at: datetime
+    updated_at: datetime
 
 
 # ---------- Projects ----------

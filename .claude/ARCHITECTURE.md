@@ -50,6 +50,7 @@ src/
 │   ├── studies.js           # CRUD estudos via apiFetch (/api/studies)
 │   ├── todos.js             # CRUD listas de tarefas via apiFetch (/api/todos)
 │   ├── tutor.js             # Conversa do tutor de IA por livro via apiFetch (/api/books/{id}/tutor/messages)
+│   ├── sessions.js          # Sessão de estudo activa do livro aberto (v1.5) via apiFetch (/api/sessions) — sob demanda, como tutor.js
 │   └── pageHeader.js        # Título/botão-voltar do AppHeader, controlado pela view atual
 └── views/
     ├── Login.vue
@@ -67,12 +68,20 @@ backend/
 │   ├── database.py          # engine/SessionLocal/Base (SQLAlchemy)
 │   ├── deps.py               # get_db(), get_current_uid(), get_owned_book() (helper de posse partilhado)
 │   ├── firebase_admin.py    # inicializa o firebase_admin (Admin SDK), singleton com lock
-│   ├── anthropic_client.py  # cliente HTTP (httpx) para a API nativa da Anthropic + prompt de sistema do tutor, singleton com lock
-│   ├── models.py            # Book, BookTutorMessage, Project, Study, Quote, TodoList (SQLAlchemy)
+│   ├── anthropic_client.py  # SÓ transporte HTTP (httpx) para a API nativa da Anthropic — singleton com lock, sem prompt dentro (ver app/tutor/)
+│   ├── tutor/                # arquitectura do tutor de IA v1.5 (.claude/tutor/*) — ver secção própria abaixo
+│   │   ├── constitution.py   # L0+L1: identidade + política pedagógica (texto fixo)
+│   │   ├── blocks_schema.py  # BLOCKS_JSON_SCHEMA evoluído + validate_composition() + serialize_blocks_to_text()
+│   │   ├── prompt_builder.py # monta L2–L7 a partir de dados vivos (book/learner_profile/session/histórico)
+│   │   ├── orchestrator.py   # decide L7 (instrução de turno) e excepções à disciplina de blocos — determinístico, sem IA
+│   │   └── meta.py           # aplica o `meta` de cada turno a learner_events (best-effort)
+│   ├── models.py            # Book, BookTutorMessage, StudySession, LearnerProfile, LearnerEvent, Project, Study, Quote, TodoList (SQLAlchemy)
 │   ├── schemas.py           # *Create/*Update/*Read (Pydantic, JSON em camelCase)
-│   └── routers/              # books, tutor, projects, studies, quotes, todos — CRUD REST
+│   └── routers/              # books, tutor, sessions, projects, studies, quotes, todos — CRUD REST
 ├── alembic/                 # migrações
-└── scripts/migrate_from_firestore.py  # migração one-off Firestore → Postgres (histórico, já não corre)
+└── scripts/
+    ├── migrate_from_firestore.py  # migração one-off Firestore → Postgres (histórico, já não corre)
+    └── eval_tutor.py              # avaliação manual do comportamento do tutor (excepção à convenção "sem testes" — ver PATTERNS.md)
 ```
 
 ## Arquitetura do tutor de IA
@@ -92,44 +101,76 @@ que identifica o *workspace* da própria Anthropic. Confirmado
 empiricamente com um `curl` direto ao endpoint antes de implementar — ver
 `app/anthropic_client.py`.
 
-**Fluxo de uma pergunta** (v1 — sem streaming, contexto = só a página
-atual):
-1. Frontend (`BookDetail.vue`) extrai o texto simples da página que está
-   a ser lida com `page.getTextContent()` do pdf.js (já tem o `pdfDoc`
-   carregado para o leitor — não é preciso pedir nada ao backend para
-   isto).
-2. `POST /api/books/{id}/tutor/messages` com `{ content, page, pageText }`.
-3. Backend grava a mensagem do utilizador, busca as últimas ~20
-   mensagens do livro como histórico, monta um prompt de sistema (persona
-   de tutor + texto da página) em `app/anthropic_client.py`, chama
-   `{base_url}/v1/messages` com `output_config.format` (JSON Schema) para
-   forçar uma resposta em **blocos tipados** (`resumo`/`lista`/`escada`/
-   `analogia`/`codigo`/`quiz`/`referencias` — ver `BLOCKS_JSON_SCHEMA`),
-   grava e devolve a resposta.
+Desde a v1.5 (.claude/tutor/*.md — pacote de idealização pedagógica lido
+sob demanda para qualquer tarefa que toque o tutor além de um bug pontual:
+comportar-se como plataforma de estudo, não "chat com PDF"), o prompt já
+não é "persona fixa + texto da página": é montado por turno, em camadas,
+por um **orquestrador determinístico** (código Python, não IA) que decide
+o que a aplicação precisa que aconteça agora.
+
+**Fluxo de uma pergunta** (v1.5 — sem streaming; sem pipeline de PDF ainda,
+por isso o contexto do livro continua a ser só a página actual/selecção,
+enviados pelo frontend — ver "Limitações" abaixo):
+1. Frontend (`BookDetail.vue`) extrai o texto simples da página com
+   `page.getTextContent()` do pdf.js (já tem o `pdfDoc` carregado — não
+   pede nada ao backend para isto) e, se houver, o trecho seleccionado.
+   Garante uma `study_session` activa (cria uma lazily na primeira
+   mensagem via `POST /api/sessions`, ver `stores/sessions.js`).
+2. `POST /api/books/{id}/tutor/messages` com `{ content, page, pageText,
+   selection?, sessionId?, action? }` (`action='fechar_sessao'` é o turno
+   especial do fecho de sessão).
+3. Backend (`routers/tutor.py`) grava a mensagem do utilizador (com
+   `page`/`selection`/`sessionId` persistidos a sério) → `app/tutor/
+   orchestrator.py` decide a instrução do turno (L7: onboarding do livro
+   se `learningGoal` estiver vazio e for a primeira mensagem, fecho de
+   sessão, ou livre) → `app/tutor/prompt_builder.py` monta o prompt em
+   camadas (L0–L1 fixas de `constitution.py`; L2 regime/examDate/
+   tutorInitiative; L3 modelo do aprendiz mínimo; L4 contexto do livro;
+   L5 página/selecção actual; L6 estado da sessão; L7 a instrução) →
+   `anthropic_client.call()` (transporte puro, `output_config.format` com
+   `app/tutor/blocks_schema.BLOCKS_JSON_SCHEMA`) → `validate_composition()`
+   verifica a disciplina de blocos (máx. 3, 1 de ensino, 1 pergunta/quiz
+   no fim salvo excepção) e faz **1 retry** nomeando a violação se falhar
+   → grava a resposta (`content` = serialização legível de todos os
+   blocos de texto, `blocks`, `meta`) → `app/tutor/meta.py` regista o
+   `meta` em `learner_events` (best-effort, nunca falha o pedido).
 4. Conversa persiste por livro (tabela `book_tutor_messages`), não por
-   sessão — reabrir o livro mostra o histórico. A coluna `blocks` (JSON,
-   nullable) guarda os blocos da resposta do assistente; `content` guarda
-   só o texto do bloco `resumo` (é o que volta a ser enviado ao Claude
-   como histórico da conversa nos pedidos seguintes, que espera strings
-   simples). Mensagens gravadas antes desta coluna existir (`blocks`
-   `NULL`) são tratadas pelo frontend como um único bloco `resumo`.
+   sessão — reabrir o livro mostra o histórico completo; `sessionId`
+   apenas marca a que sessão cada turno pertence. Mensagens gravadas
+   antes de `blocks` existir (`NULL`) continuam a ser tratadas pelo
+   frontend como um único bloco `resumo`.
+
+**Tipos de bloco**: `resumo | lista | escada | analogia | codigo | quiz |
+referencias | pergunta | feedback | citacao` — ver
+`backend/app/tutor/blocks_schema.py` para a forma exacta de cada um. A
+resposta do modelo é sempre `{blocos, meta}`; `meta` nunca é mostrado ao
+leitor.
 
 **UI do tutor** (`BookDetail.vue` + `components/tutor/TutorPanel.vue` +
 `components/tutor/TutorBlock.vue`): folha de explicação de largura fixa
 (560px em ecrã largo, ver DESIGN_SYSTEM.md § paleta Delvis), aberta pelos
 pills na topbar (`Teleport` para `#app-header-actions` em
 `AppHeader.vue`). Histórico da sessão aparece em chips por pergunta; cada
-resposta é uma grelha de cartões tipados, não bolhas de conversa.
+resposta é uma grelha de cartões tipados, não bolhas de conversa. A folha
+tem também: um formulário de onboarding do livro (objectivo/regime/data de
+exame, colapsável, auto-save 600ms) e um botão "Fechar sessão" (turno de
+fecho + campo dedicado "o que levas daqui?", que grava `pageNotes` tipo
+`resumo` e fecha a `study_session`).
 
 **Segurança**: as credenciais (`ANTHROPIC_API_KEY`,
 `ANTHROPIC_WORKSPACE_ID`) existem **só** no backend (env vars, nunca
 expostas ao frontend) — o browser nunca fala directamente com a
 Anthropic/AWS.
 
-**Limitações conhecidas da v1**: o tutor só vê o texto da página atual,
-não o livro inteiro; a resposta chega de uma vez, sem streaming. Ambas
-foram decisões explícitas para uma primeira versão simples — a evoluir
-aos poucos. A extração de texto para o tutor usa `page.getTextContent()`
+**Limitações conhecidas da v1.5** (deliberadas, ver `.claude/tutor/11-*.md`
+§1 para a análise completa de colisões): sem pipeline de PDF (o tutor
+ainda não "leu o livro inteiro" — só a página/selecção que o frontend
+envia; `book_pages/units/concepts/items` e RAG são v2); sem
+`concept_mastery`/revisão espaçada/FSRS (v2); sem iniciativa própria do
+tutor via nudges (`GET tutor/nudge`, v2); `modes.py` (comportamento
+distinto por modo de sessão) ainda não existe — `study_sessions.mode` já
+se guarda, mas não muda o prompt (v3); resposta chega de uma vez, sem
+streaming. A extração de texto para o tutor usa `page.getTextContent()`
 do pdf.js diretamente em `BookDetail.vue`, e não reaproveita o
 `streamTextContent()`/`TextLayer` que `PdfPage.vue` já usa para a camada
 de texto invisível/seleção — são APIs diferentes do pdf.js para

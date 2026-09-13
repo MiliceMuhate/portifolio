@@ -25,6 +25,7 @@ tarefa, para poupar tokens:
 | [.claude/DATA_MODELS.md](DATA_MODELS.md) | Rotas do frontend + campos exactos de cada recurso da API |
 | [.claude/DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | Paleta de cores + classes CSS customizadas |
 | [.claude/PATTERNS.md](PATTERNS.md) | Padrões recorrentes (auto-save, modais, stores Pinia, ownership) + convenções |
+| [.claude/tutor/00-README.md](tutor/00-README.md) | Qualquer tarefa que toque o tutor de IA além de um bug pontual: pedagogia, prompt em camadas, orquestrador, modelo do aprendiz, sessões, revisão |
 
 ## Comandos
 

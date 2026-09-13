@@ -16,6 +16,12 @@
         {{ offline ? 'Sem ligação ao tutor' : `Página ${currentPage || '—'}` }}
       </span>
       <button
+        v-if="pairs.length && !sessionClosing"
+        @click="$emit('fechar-sessao')"
+        type="button"
+        class="tutor-pill bg-white/14 text-white hover:bg-white/24 shrink-0"
+      >Fechar sessão</button>
+      <button
         ref="closeBtn"
         @click="$emit('close')"
         type="button"
@@ -25,6 +31,49 @@
       >
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
       </button>
+    </div>
+
+    <!-- Onboarding do livro: porquê este livro / regime — .claude/tutor/02 §1.
+    Expandido enquanto não houver objectivo; depois colapsa a uma linha
+    editável (o mesmo padrão de auto-save 600ms que o resto da app). -->
+    <div class="px-5 pb-2.5 shrink-0">
+      <button
+        v-if="learningGoal && !onboardingOpen"
+        @click="onboardingOpen = true"
+        type="button"
+        class="w-full text-left font-sans text-[11px] text-delvis-aqua truncate hover:text-white transition-colors"
+      >Objectivo: {{ learningGoal }} · {{ regime === 'avaliacao' ? 'avaliado' : 'por ti' }}<span v-if="examDate"> · até {{ examDate }}</span></button>
+      <div v-else class="tutor-block space-y-2">
+        <span class="tutor-block-label">Porquê este livro</span>
+        <textarea
+          v-model="onboardingForm.learningGoal"
+          @input="emitOnboarding"
+          rows="2"
+          class="input resize-none text-xs w-full"
+          placeholder="O que queres conseguir com este livro?"
+        />
+        <div class="flex items-center gap-3 flex-wrap">
+          <label class="flex items-center gap-1.5 font-sans text-xs text-delvis-ink">
+            <input type="radio" value="auto" v-model="onboardingForm.regime" @change="emitOnboarding" /> Por ti
+          </label>
+          <label class="flex items-center gap-1.5 font-sans text-xs text-delvis-ink">
+            <input type="radio" value="avaliacao" v-model="onboardingForm.regime" @change="emitOnboarding" /> Avaliado
+          </label>
+          <input
+            v-if="onboardingForm.regime === 'avaliacao'"
+            type="date"
+            v-model="onboardingForm.examDate"
+            @change="emitOnboarding"
+            class="input text-xs w-auto"
+          />
+        </div>
+        <button
+          v-if="learningGoal"
+          @click="onboardingOpen = false"
+          type="button"
+          class="tutor-pill bg-delvis-cyan text-white hover:bg-delvis-cyan-400 !py-1"
+        >Fechar</button>
+      </div>
     </div>
 
     <!-- Chips de histórico -->
@@ -121,9 +170,27 @@
           </div>
         </div>
 
+        <!-- Fecho de sessão (.claude/tutor/02 §5): em vez das acções
+        normais, um campo dedicado para o "o que levas daqui" — grava
+        pageNotes e fecha a study_session. -->
+        <div v-if="sessionClosing && !activeOverride?.loading" class="mt-[11px] space-y-2">
+          <textarea
+            v-model="takeaway"
+            rows="2"
+            class="input resize-none text-xs w-full"
+            placeholder="Em duas frases, o que levas desta sessão?"
+          />
+          <button
+            @click="concluirSessao"
+            type="button"
+            class="tutor-pill bg-delvis-cyan text-white hover:bg-delvis-cyan-400 disabled:opacity-40 disabled:cursor-not-allowed"
+            :disabled="!takeaway.trim()"
+          >Fechar sessão</button>
+        </div>
+
         <!-- Acções sobre a explicação activa: mais uma versão (acrescenta
         por baixo) ou promover tudo a anotação permanente do livro -->
-        <div v-if="!activeOverride?.loading" class="flex flex-wrap gap-1.5 mt-[11px]">
+        <div v-else-if="!activeOverride?.loading" class="flex flex-wrap gap-1.5 mt-[11px]">
           <button
             @click="$emit('regenerate', activePair.question, 'simples')"
             type="button"
@@ -170,7 +237,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, reactive, computed, watch, nextTick } from 'vue'
 import TutorBlock from './TutorBlock.vue'
 
 const props = defineProps({
@@ -184,8 +251,44 @@ const props = defineProps({
   // conteúdo do chip em vez de criarem um novo (a app não guarda um
   // histórico de versões: cada regeneração troca a anterior).
   overrides: { type: Object, default: () => ({}) },
+  // Onboarding do livro — tutor de IA v1.5 (.claude/tutor/02 §1, 12)
+  learningGoal: { type: String, default: '' },
+  regime: { type: String, default: 'auto' },
+  examDate: { type: String, default: '' },
+  // Verdadeiro entre clicar em "Fechar sessão" e submeter o "o que levas
+  // daqui" — troca as acções normais pelo campo dedicado de fecho.
+  sessionClosing: { type: Boolean, default: false },
 })
-const emit = defineEmits(['ask', 'close', 'ir-pagina', 'regenerate', 'guardar'])
+const emit = defineEmits([
+  'ask', 'close', 'ir-pagina', 'regenerate', 'guardar',
+  'onboarding-update', 'fechar-sessao', 'concluir-sessao',
+])
+
+const onboardingOpen = ref(!props.learningGoal)
+const onboardingForm = reactive({
+  learningGoal: props.learningGoal,
+  regime: props.regime,
+  examDate: props.examDate,
+})
+watch(
+  () => [props.learningGoal, props.regime, props.examDate],
+  ([goal, regime, examDate]) => {
+    onboardingForm.learningGoal = goal
+    onboardingForm.regime = regime
+    onboardingForm.examDate = examDate
+  }
+)
+function emitOnboarding() {
+  emit('onboarding-update', { ...onboardingForm })
+}
+
+const takeaway = ref('')
+function concluirSessao() {
+  const text = takeaway.value.trim()
+  if (!text) return
+  emit('concluir-sessao', text)
+  takeaway.value = ''
+}
 
 const SUGESTOES = ['Explica isto de forma simples', 'Dá-me um exemplo', 'Faz-me uma pergunta sobre isto']
 const WIDE_TYPES = new Set(['resumo', 'codigo', 'quiz'])

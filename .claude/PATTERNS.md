@@ -70,3 +70,16 @@ novo com o mesmo padrão de posse, seguir este helper como modelo.
   browser após alterações
 - Backend: sem suite de testes por omissão; verificar via `/docs`
   (Swagger UI) e o percurso manual no browser (ver `backend/README.md`)
+- **Excepção deliberada**: `backend/scripts/eval_tutor.py` — cenários fixos
+  corridos à mão (nunca em CI) sempre que se altera
+  `constitution.py`/`prompt_builder.py`/`orchestrator.py`/
+  `blocks_schema.py`. Justificação: o tutor de IA é a funcionalidade
+  central da app (ver CLAUDE.md); mudar o prompt sem verificar regressões
+  de comportamento é o único risco que compensa quebrar a convenção
+  "sem testes" (.claude/tutor/04 §9, 11 C10).
+- **Eventos em lote, sem tempo real**: `learner_events` só se insere,
+  nunca se edita, e não há endpoint para os consultar ainda — regista-se
+  o `meta` de cada turno do tutor (`app/tutor/meta.py`) de forma
+  best-effort (nunca falha o pedido principal se a escrita falhar). Segue
+  o mesmo espírito de "sem tempo real" do resto da app: nada aqui espera
+  por um consumidor em directo.

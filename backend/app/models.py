@@ -40,6 +40,13 @@ class Book(Base):
     has_pdf = Column(Boolean, nullable=False, default=False)
     pdf_original_name = Column(String, nullable=True)
     highlights = Column(json_column(), nullable=False, default=list)
+    # Tutor de IA v1.5 (.claude/tutor/02, 04, 11) — onboarding por livro: porquê
+    # este livro, e se há um entregável a proteger (define a integridade do
+    # tutor, ver app/tutor/constitution.py).
+    learning_goal = Column(Text, default="")
+    regime = Column(String(16), nullable=False, default="auto")
+    exam_date = Column(String, default="")
+    study_id = Column(String(36), ForeignKey("studies.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime(timezone=True), default=now, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=now, onupdate=now, nullable=False)
 
@@ -57,9 +64,75 @@ class BookTutorMessage(Base):
     # None nas mensagens do utilizador e nas respostas antigas anteriores a
     # esta coluna — o frontend trata isso como um único bloco "resumo").
     blocks = Column(json_column(), nullable=True)
+    # Tutor de IA v1.5 (.claude/tutor/04 §4.3, 12) — metadados do turno (nunca
+    # mostrados ao leitor; alimentam o modelo do aprendiz e o orquestrador).
+    # None nas mensagens do utilizador e nas respostas antigas.
+    meta = Column(json_column(), nullable=True)
+    session_id = Column(String(36), ForeignKey("study_sessions.id", ondelete="SET NULL"), nullable=True)
+    # Página e trecho seleccionado em que a mensagem foi feita — substituem o
+    # que antes só existia no cliente (tutor.js `page`/`excerpt`, perdido a
+    # cada reload); persistidos a sério agora.
+    page = Column(Integer, nullable=True)
+    selection = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), default=now, nullable=False)
 
     book = relationship("Book", back_populates="tutor_messages")
+
+
+class LearnerProfile(Base):
+    """Tutor de IA v1.5 (.claude/tutor/05, 12) — uma linha por utilizador,
+    reaproveitada por todos os livros. `style`/`habits`/`metacognition` ficam
+    vazios até à v3 (só `tutor_initiative`/`interests` se preenchem agora)."""
+
+    __tablename__ = "learner_profile"
+
+    id = Column(String(36), primary_key=True, default=new_id)
+    user_id = Column(String, nullable=False, unique=True, index=True)
+    tutor_initiative = Column(String(16), nullable=False, default="activo")
+    interests = Column(json_column(), nullable=False, default=list)
+    style = Column(json_column(), nullable=False, default=dict)
+    habits = Column(json_column(), nullable=False, default=dict)
+    metacognition = Column(json_column(), nullable=False, default=dict)
+    created_at = Column(DateTime(timezone=True), default=now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=now, onupdate=now, nullable=False)
+
+
+class StudySession(Base):
+    """Tutor de IA v1.5 (.claude/tutor/02 §3/§5, 12) — período de estudo com
+    início/fecho; a conversa em si continua a viver por livro em
+    `book_tutor_messages`, isto só marca onde uma sessão começou e acabou."""
+
+    __tablename__ = "study_sessions"
+
+    id = Column(String(36), primary_key=True, default=new_id)
+    user_id = Column(String, nullable=False, index=True)
+    book_id = Column(String(36), ForeignKey("books.id", ondelete="CASCADE"), nullable=False, index=True)
+    goal = Column(String, default="livre")
+    mode = Column(String(32), nullable=False, default="leitura_acompanhada")
+    planned_minutes = Column(Integer, nullable=True)
+    started_at = Column(DateTime(timezone=True), default=now, nullable=False)
+    closed_at = Column(DateTime(timezone=True), nullable=True)
+    plan = Column(json_column(), nullable=True)
+    summary = Column(json_column(), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=now, nullable=False)
+
+
+class LearnerEvent(Base):
+    """Tutor de IA v1.5 (.claude/tutor/05 §4, 12) — modelo xAPI-like, só
+    inserção (nunca UPDATE); alimentado pelo `meta` que o modelo devolve a
+    cada turno (app/tutor/meta.py)."""
+
+    __tablename__ = "learner_events"
+
+    id = Column(String(36), primary_key=True, default=new_id)
+    user_id = Column(String, nullable=False, index=True)
+    book_id = Column(String(36), ForeignKey("books.id", ondelete="SET NULL"), nullable=True, index=True)
+    session_id = Column(String(36), ForeignKey("study_sessions.id", ondelete="SET NULL"), nullable=True)
+    verb = Column(String(64), nullable=False)
+    object = Column(json_column(), nullable=False, default=dict)
+    context = Column(json_column(), nullable=True)
+    result = Column(json_column(), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=now, nullable=False)
 
 
 class Project(Base):

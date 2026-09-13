@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routers import books, projects, quotes, studies, todos, tutor
+from app.routers import books, projects, quotes, sessions, studies, todos, tutor
 
 app = FastAPI(title="MyTracker API")
 
@@ -20,6 +20,7 @@ app.include_router(quotes.router)
 app.include_router(studies.router)
 app.include_router(todos.router)
 app.include_router(tutor.router)
+app.include_router(sessions.router)
 
 
 @app.get("/health")

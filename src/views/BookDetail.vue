@@ -134,11 +134,18 @@
           :current-page="currentPage"
           :offline="!pdfDoc"
           :overrides="chipOverrides"
+          :learning-goal="book.learningGoal"
+          :regime="book.regime"
+          :exam-date="book.examDate"
+          :session-closing="sessionClosing"
           @ask="sendTutorMessage"
           @close="closeTutor"
           @ir-pagina="goToPage"
           @regenerate="regenerateExplanation"
           @guardar="guardarNaMargem"
+          @onboarding-update="updateOnboarding"
+          @fechar-sessao="fecharSessao"
+          @concluir-sessao="concluirSessao"
         />
       </div>
 
@@ -203,6 +210,21 @@
             <div class="space-y-1.5">
               <TutorBlock v-for="(block, i) in note.blocks" :key="i" :block="block" />
             </div>
+          </div>
+
+          <!-- "O que levas daqui?" de sessões fechadas (doc 02 §5.2) -->
+          <div
+            v-for="note in sessionSummaries" :key="note.id"
+            class="card w-full text-left p-3 space-y-2"
+          >
+            <div class="flex items-center gap-2">
+              <span class="text-xs px-1.5 py-0.5 rounded-full font-medium shrink-0 bg-blue-100 text-blue-700">Fecho de sessão</span>
+              <span class="text-text-3 text-xs flex-1">p. {{ note.pages }} · {{ formatDate(note.createdAt) }}</span>
+              <button @click="deleteNote(note.id)" class="text-text-3 hover:text-red-500 shrink-0" title="Apagar">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+              </button>
+            </div>
+            <p class="text-text-1 text-xs whitespace-pre-wrap">{{ note.content }}</p>
           </div>
         </template>
 
@@ -374,6 +396,7 @@ import { ref, shallowRef, reactive, watch, computed, onMounted, onUnmounted, nex
 import { useRoute } from 'vue-router'
 import { useBooksStore } from '@/stores/books'
 import { useTutorStore } from '@/stores/tutor'
+import { useSessionsStore } from '@/stores/sessions'
 import { usePageHeaderStore } from '@/stores/pageHeader'
 import { apiFetchBlob } from '@/api/client'
 import { getDocument } from '@/pdf/pdfjs'
@@ -384,6 +407,7 @@ import TutorBlock from '@/components/tutor/TutorBlock.vue'
 const route = useRoute()
 const store = useBooksStore()
 const tutorStore = useTutorStore()
+const sessionsStore = useSessionsStore()
 const pageHeader = usePageHeaderStore()
 // Capturado uma vez (não `route.params.id` directamente) para uso em
 // onUnmounted: o Vue Router já actualizou `route` para a rota nova antes
@@ -429,6 +453,9 @@ const rightTab = ref('marcacoes')
 const noSelectableText = ref(false)
 const showAiActions = ref(false)
 const tutorPanelRef = ref(null)
+// Tutor de IA v1.5 — verdadeiro entre clicar "Fechar sessão" e submeter o
+// "o que levas daqui" (ver TutorPanel.vue, fecharSessao/concluirSessao).
+const sessionClosing = ref(false)
 
 // As 3 acções canónicas sobre um trecho seleccionado (ver
 // .claude/ARCHITECTURE.md — Tutor IA): a pergunta é gerada a partir da
@@ -551,6 +578,15 @@ const savedExplanations = computed(() =>
   [...form.pageNotes.filter(n => n.type === 'explicacao')].sort((a, b) => (parseInt(a.pages) || 0) - (parseInt(b.pages) || 0))
 )
 
+// "O que levas daqui?" do fecho de sessão (concluirSessao) — só existe em
+// livros com PDF (as sessões são do tutor), por isso não colide com o tipo
+// 'resumo' que a lista de Anotações genérica usa para livros sem PDF.
+const sessionSummaries = computed(() =>
+  [...form.pageNotes.filter(n => n.type === 'resumo' && book.value?.hasPdf)].sort(
+    (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
+  )
+)
+
 function swatchClass(color) {
   return {
     yellow: 'bg-yellow-400',
@@ -569,6 +605,7 @@ watch(() => book.value?.title, (title) => {
 onUnmounted(() => {
   pageHeader.clearHeader()
   tutorStore.clear()
+  sessionsStore.clear()
   // A posição só era gravada 1s depois de parar de fazer scroll — se a
   // pessoa sair do livro dentro desse intervalo, a última página vista
   // nunca chegava a ser persistida. Ao sair, força já a gravação da
@@ -596,13 +633,20 @@ function highlightsForPage(n) {
 
 const form = reactive({
   notes: '',
-  pageNotes: []
+  pageNotes: [],
+  // Onboarding do livro — tutor de IA v1.5 (.claude/tutor/02 §1, 12)
+  learningGoal: '',
+  regime: 'auto',
+  examDate: '',
 })
 
 watch(book, (b) => {
   if (b) {
     form.notes = b.notes || ''
     form.pageNotes = b.pageNotes ? JSON.parse(JSON.stringify(b.pageNotes)) : []
+    form.learningGoal = b.learningGoal || ''
+    form.regime = b.regime || 'auto'
+    form.examDate = b.examDate || ''
   }
 }, { immediate: true })
 
@@ -749,14 +793,70 @@ async function extractPageText(pageNumber) {
   }
 }
 
+// Tutor de IA v1.5 (.claude/tutor/02 §3, 12): uma study_session cobre toda
+// a conversa livre deste livro até ser fechada explicitamente ("Fechar
+// sessão") — criada lazily na primeira mensagem, não ao abrir a folha.
+async function ensureSession() {
+  if (!sessionsStore.current) {
+    await sessionsStore.start(route.params.id, { goal: 'livre' })
+  }
+  return sessionsStore.current?.id
+}
+
 async function sendTutorMessage(content) {
   if (!content || !pdfDoc.value) return
   const pageText = await extractPageText(currentPage.value)
   try {
-    await tutorStore.sendMessage(route.params.id, { content, page: currentPage.value, pageText })
+    const sessionId = await ensureSession()
+    await tutorStore.sendMessage(route.params.id, { content, page: currentPage.value, pageText, sessionId })
   } catch {
     // o erro já fica visível via tutorStore.error
   }
+}
+
+// "Fechar sessão": pede ao tutor um turno de fecho (resumo + "o que levas
+// daqui?"); a resposta aparece como um turno normal na folha, e por baixo
+// dela aparece o campo dedicado (ver TutorPanel.vue `sessionClosing`).
+async function fecharSessao() {
+  const sessionId = sessionsStore.current?.id
+  if (!sessionId) return
+  sessionClosing.value = true
+  const pageText = await extractPageText(currentPage.value)
+  try {
+    await tutorStore.sendMessage(route.params.id, {
+      content: '(fechar sessão)',
+      page: currentPage.value,
+      pageText,
+      sessionId,
+      action: 'fechar_sessao',
+    })
+  } catch {
+    sessionClosing.value = false
+  }
+}
+
+// Submete o "o que levas desta sessão?" — grava como pageNotes tipo
+// 'resumo' (doc 02 §5.2, reaproveita a estrutura já existente) e fecha a
+// study_session com esse texto como próximo passo.
+async function concluirSessao(text) {
+  const sessionId = sessionsStore.current?.id
+  form.pageNotes.push({
+    id: Date.now().toString(),
+    title: '',
+    pages: String(currentPage.value),
+    type: 'resumo',
+    content: text,
+    createdAt: new Date().toISOString(),
+  })
+  save()
+  if (sessionId) {
+    try {
+      await sessionsStore.close(sessionId, { nextStep: text })
+    } catch {
+      // sessão fica por fechar no servidor; a próxima mensagem cria uma nova
+    }
+  }
+  sessionClosing.value = false
 }
 
 // Versões extra pedidas sobre uma explicação já existente ("Mais
@@ -787,7 +887,8 @@ async function regenerateExplanation(question, tipo) {
   entry.error = ''
   try {
     const pageText = await extractPageText(page)
-    const reply = await tutorStore.regenerate(route.params.id, { content: REGENERATE_PROMPTS[tipo], page, pageText })
+    const sessionId = await ensureSession()
+    const reply = await tutorStore.regenerate(route.params.id, { content: REGENERATE_PROMPTS[tipo], page, pageText, sessionId })
     entry.extra.push({ label: REGENERATE_LABELS[tipo], blocks: reply.blocks })
   } catch (err) {
     entry.error = err.message || 'Não foi possível gerar mais conteúdo.'
@@ -828,7 +929,8 @@ async function askAiAboutSelection(action) {
 
   const pageText = await extractPageText(page)
   try {
-    await tutorStore.sendMessage(route.params.id, { content: action.prompt(text), page, pageText, excerpt: text })
+    const sessionId = await ensureSession()
+    await tutorStore.sendMessage(route.params.id, { content: action.prompt(text), page, pageText, excerpt: text, sessionId })
   } catch {
     // o erro já fica visível via tutorStore.error
   }
@@ -870,8 +972,20 @@ function save() {
     store.update(route.params.id, {
       notes: form.notes,
       pageNotes: JSON.parse(JSON.stringify(form.pageNotes)),
+      learningGoal: form.learningGoal,
+      regime: form.regime,
+      examDate: form.examDate,
     })
   }, 600)
+}
+
+// Onboarding do livro (formulário na folha do tutor) — mesmo padrão de
+// auto-save 600ms que o resto do BookDetail.
+function updateOnboarding({ learningGoal, regime, examDate }) {
+  form.learningGoal = learningGoal
+  form.regime = regime
+  form.examDate = examDate
+  save()
 }
 
 function openNewNote() {
