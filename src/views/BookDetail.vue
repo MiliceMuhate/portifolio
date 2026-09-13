@@ -197,6 +197,7 @@
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
               </button>
             </div>
+            <p v-if="note.excerpt" class="text-text-2 text-xs italic line-clamp-2">"{{ note.excerpt }}"</p>
             <div class="space-y-1.5">
               <TutorBlock v-for="(block, i) in note.blocks" :key="i" :block="block" />
             </div>
@@ -701,13 +702,14 @@ async function regenerateExplanation(question, tipo) {
 // "Guardar na margem": promove a explicação activa a anotação permanente
 // do livro (aba Marcações), com os blocos preservados para poder
 // voltar a renderizá-la por inteiro (não só o texto achatado).
-function guardarNaMargem(blocks, page) {
+function guardarNaMargem(blocks, page, excerpt) {
   form.pageNotes.push({
     id: Date.now().toString(),
     title: '',
     pages: String(page || currentPage.value),
     type: 'explicacao',
     content: blocks.find(b => b.tipo === 'resumo')?.texto || '',
+    excerpt: excerpt || '',
     blocks: JSON.parse(JSON.stringify(blocks)),
     createdAt: new Date().toISOString(),
   })
@@ -729,7 +731,7 @@ async function askAiAboutSelection(action) {
 
   const pageText = await extractPageText(page)
   try {
-    await tutorStore.sendMessage(route.params.id, { content: action.prompt(text), page, pageText })
+    await tutorStore.sendMessage(route.params.id, { content: action.prompt(text), page, pageText, excerpt: text })
   } catch {
     // o erro já fica visível via tutorStore.error
   }

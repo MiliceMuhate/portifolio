@@ -41,7 +41,7 @@
         type="button"
         class="rounded-full px-3 py-1.5 text-[13px] font-sans font-semibold whitespace-nowrap transition-colors shrink-0"
         :class="(pairs.length - visiblePairs.length + i) === activeIndex ? 'bg-white text-delvis-teal' : 'bg-white/12 text-delvis-tint hover:bg-white/20'"
-      >{{ truncate(pair.question.content) }}</button>
+      >{{ truncate(pair.question.excerpt || pair.question.content) }}</button>
     </div>
 
     <!-- Corpo: grelha de blocos ou estados vazio/a carregar/erro -->
@@ -85,6 +85,12 @@
 
       <!-- Blocos da resposta -->
       <template v-else-if="activeBlocks">
+        <!-- Trecho original seleccionado, quando a pergunta nasceu de uma
+        seleção — sem isto não há como saber depois de que texto se trata,
+        já que a pergunta em si é sempre a mesma frase-molde. -->
+        <p v-if="activePair.question.excerpt" class="font-sans text-[12px] italic text-delvis-aqua mb-2 line-clamp-2">
+          "{{ activePair.question.excerpt }}"
+        </p>
         <div class="grid grid-cols-2 gap-[11px]">
           <div
             v-for="(block, i) in activeBlocks" :key="i"
@@ -108,7 +114,7 @@
             class="tutor-pill bg-white/12 text-delvis-tint hover:bg-white/20"
           >Dar exercício</button>
           <button
-            @click="$emit('guardar', activeBlocks, activePair.question.page)"
+            @click="$emit('guardar', activeBlocks, activePair.question.page, activePair.question.excerpt)"
             type="button"
             class="tutor-pill bg-delvis-cyan text-white hover:bg-delvis-cyan-400"
           >Guardar na margem</button>

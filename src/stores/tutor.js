@@ -16,12 +16,18 @@ export const useTutorStore = defineStore('tutor', () => {
     error.value = ''
   }
 
-  async function sendMessage(bookId, { content, page, pageText }) {
+  async function sendMessage(bookId, { content, page, pageText, excerpt }) {
     const userMessage = {
       id: `local-${Date.now()}`,
       role: 'user',
       content,
       page,
+      // Trecho original seleccionado no documento (só quando a pergunta
+      // nasce de uma seleção, ver askAiAboutSelection em BookDetail.vue) —
+      // permite à folha de explicação mostrar de que texto se trata,
+      // já que `content` é sempre a mesma frase-molde ("Explica isto,
+      // por favor: ...") e não distingue perguntas entre si.
+      excerpt,
       createdAt: new Date().toISOString(),
     }
     messages.value.push(userMessage)
