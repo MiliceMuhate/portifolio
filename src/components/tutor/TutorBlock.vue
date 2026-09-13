@@ -127,7 +127,7 @@ import { ref, computed } from 'vue'
 const props = defineProps({
   block: { type: Object, required: true },
 })
-defineEmits(['ir-pagina'])
+const emit = defineEmits(['ir-pagina', 'responder-quiz'])
 
 const dicaVisivel = ref(false)
 
@@ -154,9 +154,16 @@ async function copyCode() {
   }
 }
 
-const escolhida = ref(null)
+// `escolhida` deriva sempre de `block.escolhida` (persistido no backend,
+// ver routers/tutor.py `PATCH .../quiz-answer`) em vez de um ref só
+// inicializado uma vez — senão, sempre que este componente é reutilizado
+// (troca de chip, reload) sem ser destruído/recriado, a escolha guardada
+// no bloco não chegava a aparecer e o quiz voltava a pedir resposta.
+const localChoice = ref(null)
+const escolhida = computed(() => props.block.escolhida ?? localChoice.value)
 function escolher(i) {
   if (escolhida.value !== null) return
-  escolhida.value = i
+  localChoice.value = i
+  emit('responder-quiz', i)
 }
 </script>

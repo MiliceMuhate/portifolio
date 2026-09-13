@@ -146,7 +146,11 @@
             class="min-w-0"
             :class="isWide(block.tipo) ? 'col-span-2' : 'col-span-2 sm:col-span-1'"
           >
-            <TutorBlock :block="block" @ir-pagina="p => $emit('ir-pagina', p)" />
+            <TutorBlock
+              :block="block"
+              @ir-pagina="p => $emit('ir-pagina', p)"
+              @responder-quiz="escolhida => onResponderQuiz(activeBlocks.base, i, escolhida, activePair.assistant.id)"
+            />
           </div>
         </div>
 
@@ -165,7 +169,11 @@
               class="min-w-0"
               :class="isWide(block.tipo) ? 'col-span-2' : 'col-span-2 sm:col-span-1'"
             >
-              <TutorBlock :block="block" @ir-pagina="p => $emit('ir-pagina', p)" />
+              <TutorBlock
+                :block="block"
+                @ir-pagina="p => $emit('ir-pagina', p)"
+                @responder-quiz="escolhida => onResponderQuiz(group.blocks, i, escolhida, group.id)"
+              />
             </div>
           </div>
         </div>
@@ -261,7 +269,7 @@ const props = defineProps({
 })
 const emit = defineEmits([
   'ask', 'close', 'ir-pagina', 'regenerate', 'guardar',
-  'onboarding-update', 'fechar-sessao', 'concluir-sessao',
+  'onboarding-update', 'fechar-sessao', 'concluir-sessao', 'responder-quiz',
 ])
 
 const onboardingOpen = ref(!props.learningGoal)
@@ -346,6 +354,16 @@ const allActiveBlocks = computed(() => {
   if (!activeBlocks.value) return []
   return [...activeBlocks.value.base, ...activeBlocks.value.groups.flatMap(g => g.blocks)]
 })
+
+// Resposta a um bloco quiz: actualiza o array de blocos já em memória (a
+// mesma referência do tutorStore/chipOverrides, para reflectir de imediato
+// nesta e em qualquer outra vista que a partilhe) e pede ao componente pai
+// para persistir no backend — sem `messageId` (ex: nota antiga sem id
+// associado) fica só a actualização local, best-effort.
+function onResponderQuiz(blocksArray, blockIndex, escolhida, messageId) {
+  if (blocksArray[blockIndex]) blocksArray[blockIndex] = { ...blocksArray[blockIndex], escolhida }
+  if (messageId) emit('responder-quiz', { messageId, blockIndex, escolhida })
+}
 
 function submit() {
   const text = draft.value.trim()

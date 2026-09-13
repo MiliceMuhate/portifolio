@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.anthropic_client import call as anthropic_call
 from app.deps import get_current_uid, get_db, get_owned_book
 from app.models import BookTutorMessage, LearnerProfile, StudySession
-from app.schemas import TutorMessageCreate, TutorMessageRead
+from app.schemas import TutorMessageCreate, TutorMessageQuizAnswer, TutorMessageRead
 from app.tutor import meta as meta_module
 from app.tutor import orchestrator, prompt_builder
 from app.tutor.blocks_schema import BLOCKS_JSON_SCHEMA, serialize_blocks_to_text, validate_composition
@@ -156,3 +156,38 @@ def send_tutor_message(
     meta_module.apply(db, reply_meta, user_id=uid, book_id=book_id, session_id=payload.session_id)
 
     return assistant_message
+
+
+@router.patch("/{book_id}/tutor/messages/{message_id}/quiz-answer", response_model=TutorMessageRead)
+def answer_quiz_block(
+    book_id: str,
+    message_id: str,
+    payload: TutorMessageQuizAnswer,
+    db: Session = Depends(get_db),
+    uid: str = Depends(get_current_uid),
+):
+    """Grava a escolha do leitor num bloco `quiz` já respondido pelo tutor —
+    sem isto o quiz "esquece-se" a cada re-render (troca de chip, reload) e
+    volta sempre a pedir resposta. `blocks` é reatribuído por inteiro (não
+    mutado in-place) para o SQLAlchemy detectar a alteração na coluna JSON.
+    """
+    book = get_owned_book(db, book_id, uid)
+    message = (
+        db.query(BookTutorMessage)
+        .filter(BookTutorMessage.id == message_id, BookTutorMessage.book_id == book.id)
+        .first()
+    )
+    if not message or not isinstance(message.blocks, list) or not (0 <= payload.block_index < len(message.blocks)):
+        raise HTTPException(status_code=404, detail="Bloco não encontrado.")
+
+    block = dict(message.blocks[payload.block_index])
+    if block.get("tipo") != "quiz":
+        raise HTTPException(status_code=400, detail="Só é possível responder a blocos de quiz.")
+
+    blocks = list(message.blocks)
+    block["escolhida"] = payload.escolhida
+    blocks[payload.block_index] = block
+    message.blocks = blocks
+    db.commit()
+    db.refresh(message)
+    return message

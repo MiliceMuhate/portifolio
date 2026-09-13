@@ -64,5 +64,21 @@ export const useTutorStore = defineStore('tutor', () => {
     })
   }
 
-  return { messages, loading, error, loadMessages, clear, sendMessage, regenerate }
+  // Persiste a escolha de um bloco quiz já gravado (ver TutorBlock.vue,
+  // TutorPanel.vue `onResponderQuiz`) — sem isto o quiz "esquece-se" a
+  // cada reload e volta sempre a pedir resposta. Actualiza também a cópia
+  // em `messages`, se essa mensagem ainda estiver carregada aqui (nem
+  // sempre está: versões regeneradas só vivem em `chipOverrides`, ver
+  // BookDetail.vue).
+  async function answerQuiz(bookId, messageId, blockIndex, escolhida) {
+    const updated = await apiFetch(`/api/books/${bookId}/tutor/messages/${messageId}/quiz-answer`, {
+      method: 'PATCH',
+      body: { blockIndex, escolhida },
+    })
+    const idx = messages.value.findIndex(m => m.id === messageId)
+    if (idx !== -1) messages.value[idx] = updated
+    return updated
+  }
+
+  return { messages, loading, error, loadMessages, clear, sendMessage, regenerate, answerQuiz }
 })

@@ -91,6 +91,15 @@ class TutorMessageRead(CamelModel):
     created_at: datetime
 
 
+class TutorMessageQuizAnswer(CamelModel):
+    # Regista a escolha do leitor num bloco `quiz` já gravado, para que a
+    # folha de explicação não volte a mostrá-lo como por responder a cada
+    # vez que o turno é re-renderizado (troca de chip, reload, etc.) — ver
+    # `blocks[blockIndex].escolhida` em routers/tutor.py.
+    block_index: int
+    escolhida: int
+
+
 # ---------- Tutor v1.5: sessões, perfil do aprendiz ----------
 
 class StudySessionCreate(CamelModel):

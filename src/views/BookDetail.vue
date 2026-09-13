@@ -17,7 +17,7 @@
     </Teleport>
 
     <!-- Leitor de PDF + painel direito, full-bleed (anula o padding do <main>) -->
-    <div v-if="book.hasPdf" class="h-full min-h-0 flex flex-col lg:flex-row overflow-hidden">
+    <div v-if="book.hasPdf" class="h-full min-h-0 flex flex-col md:flex-row overflow-hidden">
       <div
         class="flex-1 min-w-0 min-h-0 flex flex-col bg-base-1 border border-border rounded-t-[18px] overflow-hidden"
         :class="isFullscreen ? 'fixed inset-0 z-50 rounded-none' : ''"
@@ -124,7 +124,7 @@
       <!-- Painel direito: folha de explicação do tutor, ou marcações/comentários -->
       <div
         v-if="rightTab === 'tutor'"
-        class="fixed left-0 right-0 top-0 bottom-0 z-50 sm:top-auto sm:h-[72vh] sm:z-40 lg:static lg:inset-auto lg:h-full lg:w-[46%] lg:z-auto lg:shrink-0 xl:w-[560px]"
+        class="fixed left-0 right-0 top-0 bottom-0 z-50 sm:top-auto sm:h-[72vh] sm:z-40 md:static md:inset-auto md:h-full md:w-[46%] md:z-auto md:shrink-0 xl:w-[560px]"
       >
         <TutorPanel
           ref="tutorPanelRef"
@@ -146,12 +146,13 @@
           @onboarding-update="updateOnboarding"
           @fechar-sessao="fecharSessao"
           @concluir-sessao="concluirSessao"
+          @responder-quiz="responderQuiz"
         />
       </div>
 
       <div
         v-else-if="rightTab"
-        class="lg:w-[300px] lg:shrink-0 overflow-y-auto max-h-[50vh] lg:max-h-none bg-base-1 border-t lg:border-t-0 lg:border-l border-border p-3 space-y-3"
+        class="md:w-[300px] md:shrink-0 overflow-y-auto max-h-[50vh] md:max-h-none bg-base-1 border-t md:border-t-0 md:border-l border-border p-3 space-y-3"
       >
         <!-- Aba: todas as marcações (editar/apagar acontece só aqui) -->
         <template v-if="rightTab === 'marcacoes'">
@@ -859,6 +860,18 @@ async function concluirSessao(text) {
   sessionClosing.value = false
 }
 
+// Resposta a um bloco quiz ("Testa-te") — TutorPanel.vue já actualizou o
+// bloco em memória para feedback imediato; isto só persiste no backend
+// para que a escolha não se perca ao trocar de chip ou recarregar a
+// página (ver routers/tutor.py `PATCH .../quiz-answer`).
+async function responderQuiz({ messageId, blockIndex, escolhida }) {
+  try {
+    await tutorStore.answerQuiz(route.params.id, messageId, blockIndex, escolhida)
+  } catch {
+    // fica respondido só localmente nesta sessão se a gravação falhar
+  }
+}
+
 // Versões extra pedidas sobre uma explicação já existente ("Mais
 // simples"/"Dar exercício") — por questionId, ver TutorPanel.vue
 // `overrides`. Não passam por tutorStore.messages: o backend grava a
@@ -889,7 +902,7 @@ async function regenerateExplanation(question, tipo) {
     const pageText = await extractPageText(page)
     const sessionId = await ensureSession()
     const reply = await tutorStore.regenerate(route.params.id, { content: REGENERATE_PROMPTS[tipo], page, pageText, sessionId })
-    entry.extra.push({ label: REGENERATE_LABELS[tipo], blocks: reply.blocks })
+    entry.extra.push({ id: reply.id, label: REGENERATE_LABELS[tipo], blocks: reply.blocks })
   } catch (err) {
     entry.error = err.message || 'Não foi possível gerar mais conteúdo.'
   } finally {
