@@ -576,7 +576,9 @@ onUnmounted(() => {
   // síncrona em onPageInView, mesmo que o guardar em si esteja pendente).
   if (progressTimeout) {
     clearTimeout(progressTimeout)
-    if (book.value?.status === 'lendo') {
+    // Não usar o `book` computed aqui — depende de route.params.id, que
+    // já aponta para a rota nova a esta altura (mesmo bug do bookId).
+    if (store.getById(bookId)?.status === 'lendo') {
       store.update(bookId, { currentPage: currentPage.value })
     }
   }
