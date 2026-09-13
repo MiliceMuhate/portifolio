@@ -1,5 +1,5 @@
 <template>
-  <div v-if="book">
+  <div v-if="book" class="h-full">
     <!-- Pills da topbar (Marcações/Comentários/Tutor IA), teleportados para
     o cabeçalho global — ver #app-header-actions em AppHeader.vue -->
     <Teleport to="#app-header-actions">
