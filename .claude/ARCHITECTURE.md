@@ -36,7 +36,10 @@ src/
 │   ├── Sidebar.vue          # Menu lateral com contagens de itens activos
 │   ├── StatusBadge.vue      # Badge colorido de status
 │   ├── ProgressBar.vue      # Barra de progresso reutilizável
-│   └── PdfPage.vue          # Renderização + seleção/marcação de uma página de PDF (pdf.js TextLayer de baixo nível)
+│   ├── PdfPage.vue          # Renderização + seleção/marcação de uma página de PDF (pdf.js TextLayer de baixo nível)
+│   └── tutor/
+│       ├── TutorPanel.vue   # Folha de explicação (cabeçalho, chips de histórico, grelha de blocos, input)
+│       └── TutorBlock.vue   # Renderiza um bloco tipado (resumo/lista/escada/analogia/codigo/quiz/referencias)
 ├── firebase/config.js       # Exporta só `auth` (Firestore foi removido)
 ├── router/index.js          # Rotas + guard de autenticação
 ├── stores/
@@ -99,9 +102,24 @@ atual):
 3. Backend grava a mensagem do utilizador, busca as últimas ~20
    mensagens do livro como histórico, monta um prompt de sistema (persona
    de tutor + texto da página) em `app/anthropic_client.py`, chama
-   `{base_url}/v1/messages`, grava e devolve a resposta.
+   `{base_url}/v1/messages` com `output_config.format` (JSON Schema) para
+   forçar uma resposta em **blocos tipados** (`resumo`/`lista`/`escada`/
+   `analogia`/`codigo`/`quiz`/`referencias` — ver `BLOCKS_JSON_SCHEMA`),
+   grava e devolve a resposta.
 4. Conversa persiste por livro (tabela `book_tutor_messages`), não por
-   sessão — reabrir o livro mostra o histórico.
+   sessão — reabrir o livro mostra o histórico. A coluna `blocks` (JSON,
+   nullable) guarda os blocos da resposta do assistente; `content` guarda
+   só o texto do bloco `resumo` (é o que volta a ser enviado ao Claude
+   como histórico da conversa nos pedidos seguintes, que espera strings
+   simples). Mensagens gravadas antes desta coluna existir (`blocks`
+   `NULL`) são tratadas pelo frontend como um único bloco `resumo`.
+
+**UI do tutor** (`BookDetail.vue` + `components/tutor/TutorPanel.vue` +
+`components/tutor/TutorBlock.vue`): folha de explicação de largura fixa
+(560px em ecrã largo, ver DESIGN_SYSTEM.md § paleta Delvis), aberta pelos
+pills na topbar (`Teleport` para `#app-header-actions` em
+`AppHeader.vue`). Histórico da sessão aparece em chips por pergunta; cada
+resposta é uma grelha de cartões tipados, não bolhas de conversa.
 
 **Segurança**: as credenciais (`ANTHROPIC_API_KEY`,
 `ANTHROPIC_WORKSPACE_ID`) existem **só** no backend (env vars, nunca

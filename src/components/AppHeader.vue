@@ -17,7 +17,11 @@
       <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
     </button>
 
-    <h1 v-if="pageHeader.title" class="text-sm font-semibold text-text-1 truncate">{{ pageHeader.title }}</h1>
+    <h1 v-if="pageHeader.title" class="font-display uppercase tracking-wide text-[15px] font-semibold text-text-1 truncate">{{ pageHeader.title }}</h1>
+
+    <!-- Alvo de Teleport para acções contextuais da página actual (ex: os
+    pills Marcações/Comentários/Tutor IA em BookDetail.vue) -->
+    <div id="app-header-actions" class="ml-auto flex items-center gap-2 shrink-0"></div>
   </header>
 </template>
 

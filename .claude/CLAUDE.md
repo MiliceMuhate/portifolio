@@ -61,7 +61,7 @@ python scripts/migrate_from_firestore.py    # migração one-off Firestore → P
 | Estilos | Tailwind CSS 3 + classes customizadas em `src/assets/main.css` |
 | Build | Vite 6 |
 | Deploy | Docker Compose (postgres + backend + web) num VPS próprio, via `git push` (sem GitHub) |
-| Fontes | Inter (sans), JetBrains Mono (mono) |
+| Fontes | Quicksand (corpo), Oswald (títulos/labels/botões — `font-display`), JetBrains Mono (código) |
 
 ## Convenções rápidas
 

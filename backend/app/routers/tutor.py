@@ -46,9 +46,10 @@ def send_tutor_message(
     db.commit()
 
     try:
-        reply_text = ask_tutor(
+        reply_blocks = ask_tutor(
             title=book.title,
             author=book.author,
+            page=payload.page,
             page_text=payload.page_text or "",
             history=history,
             user_message=payload.content,
@@ -61,7 +62,13 @@ def send_tutor_message(
     except httpx.HTTPError as err:
         raise HTTPException(status_code=502, detail=f"O tutor de IA não respondeu ({err}).")
 
-    assistant_message = BookTutorMessage(book_id=book_id, role="assistant", content=reply_text)
+    # `content` guarda o texto do bloco "resumo" (sempre o primeiro) — é o
+    # que volta a ser enviado ao Claude como histórico de conversa em
+    # pedidos seguintes, que espera strings simples, não JSON.
+    resumo_text = next((b.get("texto", "") for b in reply_blocks if b.get("tipo") == "resumo"), "")
+    assistant_message = BookTutorMessage(
+        book_id=book_id, role="assistant", content=resumo_text, blocks=reply_blocks
+    )
     db.add(assistant_message)
     db.commit()
     db.refresh(assistant_message)

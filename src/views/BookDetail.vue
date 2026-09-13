@@ -1,11 +1,25 @@
 <template>
   <div v-if="book">
-    <div class="grid grid-cols-1 lg:grid-cols-[1fr_260px] gap-4">
+    <!-- Pills da topbar (Marcações/Comentários/Tutor IA), teleportados para
+    o cabeçalho global — ver #app-header-actions em AppHeader.vue -->
+    <Teleport to="#app-header-actions">
+      <template v-if="book.hasPdf">
+        <button
+          v-for="tab in RIGHT_TABS" :key="tab.key"
+          :ref="el => setPillEl(tab.key, el)"
+          @click="togglePill(tab.key)"
+          type="button"
+          class="tutor-pill"
+          :class="rightTab === tab.key ? 'bg-delvis-teal text-white' : 'bg-delvis-surface text-delvis-mute hover:text-delvis-teal'"
+          :style="rightTab === tab.key ? 'box-shadow: inset 0 0 0 2px rgba(255,255,255,.55)' : ''"
+        >{{ tab.label }}</button>
+      </template>
+    </Teleport>
 
-      <!-- Main: leitor de PDF (se houver documento) ou notas gerais -->
+    <!-- Leitor de PDF + painel direito, full-bleed (anula o padding do <main>) -->
+    <div v-if="book.hasPdf" class="-m-4 sm:-m-6 h-full flex flex-col lg:flex-row overflow-hidden">
       <div
-        v-if="book.hasPdf"
-        class="card p-0 overflow-hidden flex flex-col"
+        class="flex-1 min-w-0 flex flex-col bg-base-1 border border-border rounded-t-[18px] overflow-hidden"
         :class="isFullscreen ? 'fixed inset-0 z-50 rounded-none' : ''"
       >
         <!-- Seleção pendente: marcar, comentar, ou perguntar à IA -->
@@ -58,11 +72,7 @@
         </div>
 
         <!-- Corpo do leitor: scroll contínuo por todas as páginas -->
-        <div
-          ref="scrollArea"
-          class="relative overflow-auto bg-base-2"
-          :style="{ height: isFullscreen ? '100vh' : 'calc(100vh - 90px)' }"
-        >
+        <div ref="scrollArea" class="relative flex-1 min-h-0 overflow-auto bg-base-2">
           <div v-if="pdfLoading" class="text-text-3 text-sm py-20 text-center">A carregar documento...</div>
           <div v-else-if="pdfError" class="text-red-500 text-sm py-20 text-center">{{ pdfError }}</div>
           <div v-else-if="pdfDoc" class="flex flex-col items-center gap-4 p-6">
@@ -109,7 +119,94 @@
         </div>
       </div>
 
-      <div v-else class="card space-y-3">
+      <!-- Painel direito: folha de explicação do tutor, ou marcações/comentários -->
+      <div
+        v-if="rightTab === 'tutor'"
+        class="fixed left-0 right-0 top-0 bottom-0 z-50 sm:top-auto sm:h-[72vh] sm:z-40 lg:static lg:inset-auto lg:h-full lg:w-[46%] lg:z-auto lg:shrink-0 xl:w-[560px]"
+      >
+        <TutorPanel
+          ref="tutorPanelRef"
+          :messages="tutorStore.messages"
+          :loading="tutorStore.loading"
+          :error="tutorStore.error"
+          :current-page="currentPage"
+          :offline="!pdfDoc"
+          @ask="sendTutorMessage"
+          @close="closeTutor"
+          @ir-pagina="goToPage"
+        />
+      </div>
+
+      <div
+        v-else-if="rightTab"
+        class="lg:w-[300px] lg:shrink-0 overflow-y-auto max-h-[50vh] lg:max-h-none bg-base-1 border-t lg:border-t-0 lg:border-l border-border p-3 space-y-3"
+      >
+        <!-- Aba: todas as marcações (editar/apagar acontece só aqui) -->
+        <template v-if="rightTab === 'marcacoes'">
+          <p v-if="sortedHighlights.length === 0" class="text-text-3 text-xs text-center py-8">
+            Seleciona texto no documento para marcar
+          </p>
+          <div
+            v-for="h in sortedHighlights" :key="h.id"
+            class="card w-full text-left p-3 space-y-2"
+          >
+            <div class="flex items-center gap-2 cursor-pointer" @click="toggleHighlightExpand(h)">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="swatchClass(h.color)" />
+              <span class="text-text-3 text-xs flex-1">p. {{ h.page }}</span>
+            </div>
+            <p
+              class="text-text-2 text-xs whitespace-pre-wrap cursor-pointer"
+              @click="toggleHighlightExpand(h)"
+              :class="{ 'line-clamp-2': !expandedHighlights.has(h.id) }"
+            >{{ h.text }}</p>
+
+            <template v-if="expandedHighlights.has(h.id)">
+              <textarea
+                v-model="commentDrafts[h.id]"
+                class="input resize-none text-xs"
+                rows="2"
+                placeholder="Comentário..."
+              />
+              <div class="flex gap-2 justify-end">
+                <button @click="deleteHighlightById(h)" class="btn-ghost text-red-500 hover:bg-red-500/10 text-xs py-1">Apagar marcação</button>
+                <button @click="saveHighlightComment(h)" class="btn-primary text-xs py-1">Guardar comentário</button>
+              </div>
+            </template>
+            <p v-else-if="h.comment" class="text-text-1 text-xs italic line-clamp-1 cursor-pointer" @click="toggleHighlightExpand(h)">"{{ h.comment }}"</p>
+          </div>
+        </template>
+
+        <!-- Aba: só as marcações com comentário — clicar expande; o ícone leva à página -->
+        <template v-else>
+          <p v-if="commentedHighlights.length === 0" class="text-text-3 text-xs text-center py-8">
+            Ainda não há comentários
+          </p>
+          <div
+            v-for="h in commentedHighlights" :key="h.id"
+            @click="toggleHighlightExpand(h)"
+            class="card-hover w-full text-left p-3 space-y-1 cursor-pointer group"
+          >
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="swatchClass(h.color)" />
+              <span class="text-text-3 text-xs flex-1">p. {{ h.page }}</span>
+              <button
+                @click.stop="goToPage(h.page)"
+                class="opacity-0 group-hover:opacity-100 transition-opacity text-text-3 hover:text-accent shrink-0"
+                title="Ir à página"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"/></svg>
+              </button>
+            </div>
+            <p class="text-text-1 text-xs italic whitespace-pre-wrap" :class="{ 'line-clamp-2': !expandedHighlights.has(h.id) }">"{{ h.comment }}"</p>
+            <p class="text-text-3 text-xs whitespace-pre-wrap" :class="{ 'line-clamp-2': !expandedHighlights.has(h.id) }">{{ h.text }}</p>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <!-- Livro sem PDF: notas gerais + anotações por página -->
+    <div v-else class="grid grid-cols-1 lg:grid-cols-[1fr_260px] gap-4">
+      <div class="card space-y-3">
         <label class="label">Notas gerais</label>
         <p class="text-text-3 text-xs">Resumo geral, impressões, aprendizagens...</p>
         <textarea
@@ -121,237 +218,118 @@
         />
       </div>
 
-      <!-- Painel lateral: marcações do PDF, ou anotações por página -->
       <div class="space-y-3">
-        <template v-if="book.hasPdf">
-          <div class="flex items-center justify-between">
-            <div class="flex gap-1 bg-base-2 p-1 rounded-lg w-fit">
-              <button
-                @click="highlightTab = 'marcacoes'"
-                class="px-2.5 py-1 rounded-md text-xs font-medium transition-colors"
-                :class="highlightTab === 'marcacoes' ? 'bg-base-4 text-text-1' : 'text-text-3 hover:text-text-2'"
-              >Marcações</button>
-              <button
-                @click="highlightTab = 'comentarios'"
-                class="px-2.5 py-1 rounded-md text-xs font-medium transition-colors"
-                :class="highlightTab === 'comentarios' ? 'bg-base-4 text-text-1' : 'text-text-3 hover:text-text-2'"
-              >Comentários</button>
-              <button
-                @click="highlightTab = 'tutor'"
-                class="px-2.5 py-1 rounded-md text-xs font-medium transition-colors"
-                :class="highlightTab === 'tutor' ? 'bg-base-4 text-text-1' : 'text-text-3 hover:text-text-2'"
-              >Tutor IA</button>
-            </div>
+        <div class="flex items-center justify-between">
+          <h3 class="section-title text-sm">
+            Anotações
+            <span v-if="form.pageNotes.length" class="text-xs px-1.5 py-0.5 rounded-full bg-accent/15 text-accent ml-1">{{ form.pageNotes.length }}</span>
+          </h3>
+          <button @click="openNewNote" class="btn-primary text-xs py-1.5 px-3">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+            Nova
+          </button>
+        </div>
+
+        <!-- New / Edit form -->
+        <div v-if="editingNote !== null" class="card border-accent/40 space-y-3">
+          <h3 class="text-text-1 text-sm font-medium">
+            {{ editingNote.id ? 'Editar anotação' : 'Nova anotação' }}
+          </h3>
+          <div>
+            <label class="label">Título</label>
+            <input
+              v-model="editingNote.title"
+              class="input"
+              placeholder="Ex: Definição de recursão (opcional)"
+              autofocus
+            />
           </div>
-
-          <!-- Aba: todas as marcações (editar/apagar acontece só aqui) -->
-          <template v-if="highlightTab === 'marcacoes'">
-            <p v-if="sortedHighlights.length === 0" class="text-text-3 text-xs text-center py-8">
-              Seleciona texto no documento para marcar
-            </p>
-            <div
-              v-for="h in sortedHighlights" :key="h.id"
-              class="card w-full text-left p-3 space-y-2"
+          <div>
+            <label class="label">Página(s) *</label>
+            <input
+              v-model="editingNote.pages"
+              class="input"
+              placeholder="Ex: 42  ou  10-25"
+            />
+            <p class="text-text-3 text-xs mt-1">Página única ou intervalo (ex: 10-25)</p>
+          </div>
+          <div>
+            <label class="label">Tipo</label>
+            <select v-model="editingNote.type" class="input">
+              <option v-for="t in noteTypes" :key="t.value" :value="t.value">{{ t.label }}</option>
+            </select>
+          </div>
+          <div>
+            <label class="label">Conteúdo *</label>
+            <textarea
+              v-model="editingNote.content"
+              class="input resize-none leading-relaxed"
+              rows="5"
+              placeholder="Escreve a tua anotação, citação, resumo..."
+            />
+          </div>
+          <div class="flex gap-2 justify-end">
+            <button @click="editingNote = null" class="btn-secondary text-xs py-1.5">Cancelar</button>
+            <button
+              @click="saveNote"
+              class="btn-primary text-xs py-1.5"
+              :disabled="!editingNote.pages.trim() || !editingNote.content.trim()"
             >
-              <div class="flex items-center gap-2 cursor-pointer" @click="toggleHighlightExpand(h)">
-                <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="swatchClass(h.color)" />
-                <span class="text-text-3 text-xs flex-1">p. {{ h.page }}</span>
-              </div>
-              <p
-                class="text-text-2 text-xs whitespace-pre-wrap cursor-pointer"
-                @click="toggleHighlightExpand(h)"
-                :class="{ 'line-clamp-2': !expandedHighlights.has(h.id) }"
-              >{{ h.text }}</p>
-
-              <template v-if="expandedHighlights.has(h.id)">
-                <textarea
-                  v-model="commentDrafts[h.id]"
-                  class="input resize-none text-xs"
-                  rows="2"
-                  placeholder="Comentário..."
-                />
-                <div class="flex gap-2 justify-end">
-                  <button @click="deleteHighlightById(h)" class="btn-ghost text-red-500 hover:bg-red-500/10 text-xs py-1">Apagar marcação</button>
-                  <button @click="saveHighlightComment(h)" class="btn-primary text-xs py-1">Guardar comentário</button>
-                </div>
-              </template>
-              <p v-else-if="h.comment" class="text-text-1 text-xs italic line-clamp-1 cursor-pointer" @click="toggleHighlightExpand(h)">"{{ h.comment }}"</p>
-            </div>
-          </template>
-
-          <!-- Aba: só as marcações com comentário — clicar expande; o ícone leva à página -->
-          <template v-else-if="highlightTab === 'comentarios'">
-            <p v-if="commentedHighlights.length === 0" class="text-text-3 text-xs text-center py-8">
-              Ainda não há comentários
-            </p>
-            <div
-              v-for="h in commentedHighlights" :key="h.id"
-              @click="toggleHighlightExpand(h)"
-              class="card-hover w-full text-left p-3 space-y-1 cursor-pointer group"
-            >
-              <div class="flex items-center gap-2">
-                <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="swatchClass(h.color)" />
-                <span class="text-text-3 text-xs flex-1">p. {{ h.page }}</span>
-                <button
-                  @click.stop="goToPage(h.page)"
-                  class="opacity-0 group-hover:opacity-100 transition-opacity text-text-3 hover:text-accent shrink-0"
-                  title="Ir à página"
-                >
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"/></svg>
-                </button>
-              </div>
-              <p class="text-text-1 text-xs italic whitespace-pre-wrap" :class="{ 'line-clamp-2': !expandedHighlights.has(h.id) }">"{{ h.comment }}"</p>
-              <p class="text-text-3 text-xs whitespace-pre-wrap" :class="{ 'line-clamp-2': !expandedHighlights.has(h.id) }">{{ h.text }}</p>
-            </div>
-          </template>
-
-          <!-- Aba: tutor de IA — conversa sobre a página atual do livro -->
-          <template v-else>
-            <div class="flex flex-col gap-2">
-              <p v-if="tutorStore.messages.length === 0" class="text-text-3 text-xs text-center py-8">
-                Pergunta o que quiseres sobre a página que estás a ler
-              </p>
-              <div
-                v-for="m in tutorStore.messages" :key="m.id"
-                class="max-w-[90%] rounded-xl px-3 py-2 text-xs"
-                :class="m.role === 'user' ? 'self-end bg-accent/15 text-text-1 whitespace-pre-wrap' : 'self-start card'"
-              >
-                <div v-if="m.role === 'assistant'" class="tutor-markdown" v-html="renderMarkdown(m.content)" />
-                <template v-else>{{ m.content }}</template>
-              </div>
-              <div v-if="tutorStore.loading" class="self-start card px-3 py-2 text-xs text-text-3 italic">A pensar...</div>
-              <p v-if="tutorStore.error" class="text-red-500 text-xs">{{ tutorStore.error }}</p>
-            </div>
-            <div class="flex gap-2 items-end">
-              <textarea
-                v-model="tutorInput"
-                @keydown.enter.exact.prevent="sendTutorMessage"
-                class="input resize-none text-xs"
-                rows="2"
-                placeholder="Pergunta ao tutor de IA sobre esta página..."
-              />
-              <button
-                @click="sendTutorMessage"
-                class="btn-primary text-xs py-1.5 px-3 shrink-0"
-                :disabled="!tutorInput.trim() || tutorStore.loading"
-              >Perguntar</button>
-            </div>
-          </template>
-        </template>
-
-        <template v-else>
-          <div class="flex items-center justify-between">
-            <h3 class="section-title text-sm">
-              Anotações
-              <span v-if="form.pageNotes.length" class="text-xs px-1.5 py-0.5 rounded-full bg-accent/15 text-accent ml-1">{{ form.pageNotes.length }}</span>
-            </h3>
-            <button @click="openNewNote" class="btn-primary text-xs py-1.5 px-3">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-              Nova
+              {{ editingNote.id ? 'Guardar' : 'Adicionar' }}
             </button>
           </div>
+        </div>
 
-          <!-- New / Edit form -->
-          <div v-if="editingNote !== null" class="card border-accent/40 space-y-3">
-            <h3 class="text-text-1 text-sm font-medium">
-              {{ editingNote.id ? 'Editar anotação' : 'Nova anotação' }}
-            </h3>
-            <div>
-              <label class="label">Título</label>
-              <input
-                v-model="editingNote.title"
-                class="input"
-                placeholder="Ex: Definição de recursão (opcional)"
-                autofocus
-              />
-            </div>
-            <div>
-              <label class="label">Página(s) *</label>
-              <input
-                v-model="editingNote.pages"
-                class="input"
-                placeholder="Ex: 42  ou  10-25"
-              />
-              <p class="text-text-3 text-xs mt-1">Página única ou intervalo (ex: 10-25)</p>
-            </div>
-            <div>
-              <label class="label">Tipo</label>
-              <select v-model="editingNote.type" class="input">
-                <option v-for="t in noteTypes" :key="t.value" :value="t.value">{{ t.label }}</option>
-              </select>
-            </div>
-            <div>
-              <label class="label">Conteúdo *</label>
-              <textarea
-                v-model="editingNote.content"
-                class="input resize-none leading-relaxed"
-                rows="5"
-                placeholder="Escreve a tua anotação, citação, resumo..."
-              />
-            </div>
-            <div class="flex gap-2 justify-end">
-              <button @click="editingNote = null" class="btn-secondary text-xs py-1.5">Cancelar</button>
-              <button
-                @click="saveNote"
-                class="btn-primary text-xs py-1.5"
-                :disabled="!editingNote.pages.trim() || !editingNote.content.trim()"
-              >
-                {{ editingNote.id ? 'Guardar' : 'Adicionar' }}
-              </button>
-            </div>
-          </div>
+        <!-- Empty state -->
+        <div v-if="sortedNotes.length === 0 && editingNote === null" class="card text-center py-10">
+          <div class="text-3xl mb-2">📝</div>
+          <p class="text-text-2 text-sm">Começa a anotar o que leres</p>
+          <p class="text-text-3 text-xs mt-1">Cita, resume ou anota dúvidas página a página</p>
+        </div>
 
-          <!-- Empty state -->
-          <div v-if="sortedNotes.length === 0 && editingNote === null" class="card text-center py-10">
-            <div class="text-3xl mb-2">📝</div>
-            <p class="text-text-2 text-sm">Começa a anotar o que leres</p>
-            <p class="text-text-3 text-xs mt-1">Cita, resume ou anota dúvidas página a página</p>
-          </div>
-
-          <!-- Notes list -->
-          <div v-else class="space-y-2">
-            <div
-              v-for="note in sortedNotes"
-              :key="note.id"
-              class="card group space-y-2"
-            >
-              <div class="flex items-start justify-between gap-2">
-                <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-                  <span class="text-xs font-mono font-semibold px-2 py-0.5 rounded-md bg-base-5 text-text-2 leading-none shrink-0">
-                    p. {{ note.pages }}
-                  </span>
-                  <span
-                    class="text-xs px-2 py-0.5 rounded-full font-medium shrink-0"
-                    :class="noteTypeConfig(note.type).class"
-                  >{{ noteTypeConfig(note.type).label }}</span>
-                </div>
-
-                <div class="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
-                  <button @click="startEdit(note)" class="btn-ghost text-xs py-1 px-1.5">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
-                  </button>
-                  <button @click="deleteNote(note.id)" class="btn-ghost text-xs py-1 px-1.5 text-red-500 hover:bg-red-500/10">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                  </button>
-                </div>
+        <!-- Notes list -->
+        <div v-else class="space-y-2">
+          <div
+            v-for="note in sortedNotes"
+            :key="note.id"
+            class="card group space-y-2"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                <span class="text-xs font-mono font-semibold px-2 py-0.5 rounded-md bg-base-5 text-text-2 leading-none shrink-0">
+                  p. {{ note.pages }}
+                </span>
+                <span
+                  class="text-xs px-2 py-0.5 rounded-full font-medium shrink-0"
+                  :class="noteTypeConfig(note.type).class"
+                >{{ noteTypeConfig(note.type).label }}</span>
               </div>
 
-              <p class="text-text-3 text-xs">{{ formatDate(note.createdAt) }}</p>
-              <h4 v-if="note.title" class="text-text-1 text-sm font-semibold leading-snug">{{ note.title }}</h4>
-              <p
-                class="text-text-1 text-sm leading-relaxed whitespace-pre-wrap"
-                :class="{ 'line-clamp-3': !expandedNotes.has(note.id) }"
-              >{{ note.content }}</p>
-              <button
-                v-if="note.content.length > 150"
-                @click="toggleExpand(note.id)"
-                class="text-accent text-xs hover:text-accent-light transition-colors"
-              >
-                {{ expandedNotes.has(note.id) ? 'Mostrar menos' : 'Mostrar mais' }}
-              </button>
+              <div class="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
+                <button @click="startEdit(note)" class="btn-ghost text-xs py-1 px-1.5">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                </button>
+                <button @click="deleteNote(note.id)" class="btn-ghost text-xs py-1 px-1.5 text-red-500 hover:bg-red-500/10">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+              </div>
             </div>
+
+            <p class="text-text-3 text-xs">{{ formatDate(note.createdAt) }}</p>
+            <h4 v-if="note.title" class="text-text-1 text-sm font-semibold leading-snug">{{ note.title }}</h4>
+            <p
+              class="text-text-1 text-sm leading-relaxed whitespace-pre-wrap"
+              :class="{ 'line-clamp-3': !expandedNotes.has(note.id) }"
+            >{{ note.content }}</p>
+            <button
+              v-if="note.content.length > 150"
+              @click="toggleExpand(note.id)"
+              class="text-accent text-xs hover:text-accent-light transition-colors"
+            >
+              {{ expandedNotes.has(note.id) ? 'Mostrar menos' : 'Mostrar mais' }}
+            </button>
           </div>
-        </template>
+        </div>
       </div>
     </div>
   </div>
@@ -362,7 +340,7 @@
 </template>
 
 <script setup>
-import { ref, shallowRef, reactive, watch, computed, onMounted, onUnmounted } from 'vue'
+import { ref, shallowRef, reactive, watch, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { useBooksStore } from '@/stores/books'
 import { useTutorStore } from '@/stores/tutor'
@@ -370,15 +348,7 @@ import { usePageHeaderStore } from '@/stores/pageHeader'
 import { apiFetchBlob } from '@/api/client'
 import { getDocument } from '@/pdf/pdfjs'
 import PdfPage from '@/components/PdfPage.vue'
-import { marked } from 'marked'
-import DOMPurify from 'dompurify'
-
-// Respostas do tutor de IA vêm em Markdown (títulos, **negrito**, listas...) —
-// sem isto, os símbolos apareciam literalmente no texto em vez de formatados.
-marked.setOptions({ breaks: true })
-function renderMarkdown(content) {
-  return DOMPurify.sanitize(marked.parse(content || ''))
-}
+import TutorPanel from '@/components/tutor/TutorPanel.vue'
 
 const route = useRoute()
 const store = useBooksStore()
@@ -386,6 +356,11 @@ const tutorStore = useTutorStore()
 const pageHeader = usePageHeaderStore()
 
 const HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'red', 'purple']
+const RIGHT_TABS = [
+  { key: 'marcacoes', label: 'Marcações' },
+  { key: 'comentarios', label: 'Comentários' },
+  { key: 'tutor', label: 'Tutor IA' },
+]
 
 const editingNote = ref(null)
 const expandedNotes = ref(new Set())
@@ -407,10 +382,10 @@ const scrollArea = ref(null)
 const isFullscreen = ref(false)
 const expandedHighlights = ref(new Set())
 const commentDrafts = reactive({})
-const highlightTab = ref('marcacoes')
+const rightTab = ref('marcacoes')
 const noSelectableText = ref(false)
-const tutorInput = ref('')
 const showAiActions = ref(false)
+const tutorPanelRef = ref(null)
 
 const AI_QUICK_ACTIONS = [
   { key: 'explicar', emoji: '💡', label: 'Explique', prompt: text => `Explica isto, por favor: "${text}"` },
@@ -418,6 +393,24 @@ const AI_QUICK_ACTIONS = [
   { key: 'simples', emoji: '🧒', label: 'Explique de forma simples', prompt: text => `Explica isto de forma simples, como se estivesses a explicar a um principiante: "${text}"` },
   { key: 'pergunta', emoji: '❓', label: 'Faça-me uma pergunta', prompt: text => `Faz-me uma pergunta sobre isto, para eu testar se percebi bem: "${text}"` },
 ]
+
+const pillEls = new Map()
+function setPillEl(key, el) {
+  if (el) pillEls.set(key, el)
+  else pillEls.delete(key)
+}
+
+function togglePill(tab) {
+  rightTab.value = rightTab.value === tab ? null : tab
+  if (rightTab.value === 'tutor') nextTick(() => tutorPanelRef.value?.focusInput())
+}
+
+// Esc/× no painel do tutor fecham-no e devolvem o foco ao pill que o abriu
+// (ver .claude — spec de acessibilidade §6 da folha de explicação).
+function closeTutor() {
+  rightTab.value = null
+  nextTick(() => pillEls.get('tutor')?.focus())
+}
 
 // Clicar em qualquer sítio fora da barra de cores cancela a marcação
 // pendente (a barra em si tem @mousedown.stop, por isso nunca chega aqui).
@@ -433,7 +426,18 @@ onMounted(() => document.addEventListener('mousedown', onDocumentMouseDown))
 onUnmounted(() => document.removeEventListener('mousedown', onDocumentMouseDown))
 
 function onKeydown(e) {
-  if (e.key === 'Escape' && isFullscreen.value) isFullscreen.value = false
+  if (e.key === 'Escape' && isFullscreen.value) {
+    isFullscreen.value = false
+    return
+  }
+  if (e.key === 'Escape' && rightTab.value === 'tutor') {
+    closeTutor()
+    return
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && book.value?.hasPdf) {
+    e.preventDefault()
+    togglePill('tutor')
+  }
 }
 onMounted(() => document.addEventListener('keydown', onKeydown))
 onUnmounted(() => document.removeEventListener('keydown', onKeydown))
@@ -616,11 +620,8 @@ async function extractPageText(pageNumber) {
   }
 }
 
-async function sendTutorMessage() {
-  const content = tutorInput.value.trim()
+async function sendTutorMessage(content) {
   if (!content || !pdfDoc.value) return
-  tutorInput.value = ''
-
   const pageText = await extractPageText(currentPage.value)
   try {
     await tutorStore.sendMessage(route.params.id, { content, page: currentPage.value, pageText })
@@ -630,8 +631,8 @@ async function sendTutorMessage() {
 }
 
 // Pergunta rápida ao tutor de IA sobre o trecho selecionado (ver a barra
-// de seleção pendente) — muda logo para a aba do tutor para a pessoa ver
-// a conversa a acontecer.
+// de seleção pendente) — abre logo a folha do tutor para a pessoa ver a
+// conversa a acontecer.
 async function askAiAboutSelection(action) {
   if (!pendingSelection.value) return
   const { text, page } = pendingSelection.value
@@ -640,7 +641,7 @@ async function askAiAboutSelection(action) {
   pendingComment.value = ''
   showAiActions.value = false
   window.getSelection()?.removeAllRanges()
-  highlightTab.value = 'tutor'
+  rightTab.value = 'tutor'
 
   const pageText = await extractPageText(page)
   try {

@@ -1,0 +1,196 @@
+<template>
+  <div
+    role="complementary"
+    aria-label="Tutor IA"
+    class="tutor-sheet flex flex-col h-full"
+    style="background: linear-gradient(180deg, #0d6a7c, #09414e)"
+    @keydown.esc="$emit('close')"
+  >
+    <!-- Cabeçalho: cápsula EXPLICAÇÃO + contexto + fechar -->
+    <div class="flex items-center gap-2.5 px-5 pt-4 pb-3 shrink-0">
+      <span
+        class="tutor-pill bg-delvis-teal-mid text-white"
+        style="box-shadow: inset 0 0 0 2px rgba(255,255,255,.55)"
+      >Explicação</span>
+      <span class="font-sans font-medium text-[11.5px] text-delvis-aqua flex-1 min-w-0 truncate">
+        {{ offline ? 'Sem ligação ao tutor' : `Página ${currentPage || '—'}` }}
+      </span>
+      <button
+        ref="closeBtn"
+        @click="$emit('close')"
+        type="button"
+        aria-label="Fechar o tutor de IA"
+        class="w-[26px] h-[26px] rounded-full flex items-center justify-center text-white transition-colors shrink-0 active:scale-[.97]"
+        style="background: rgba(255,255,255,.14)"
+      >
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <!-- Chips de histórico -->
+    <div
+      v-if="pairs.length"
+      class="flex items-center gap-1.5 px-5 pb-3 overflow-x-auto shrink-0"
+      :class="{ 'opacity-40 pointer-events-none': offline }"
+      style="scrollbar-width: none"
+    >
+      <span v-if="hiddenCount > 0" class="font-sans text-[11px] font-medium text-delvis-tint/60 shrink-0">+{{ hiddenCount }}</span>
+      <button
+        v-for="(pair, i) in visiblePairs" :key="pair.question.id"
+        @click="activeIndex = pairs.length - visiblePairs.length + i"
+        type="button"
+        class="rounded-full px-3 py-1.5 text-[13px] font-sans font-semibold whitespace-nowrap transition-colors shrink-0"
+        :class="(pairs.length - visiblePairs.length + i) === activeIndex ? 'bg-white text-delvis-teal' : 'bg-white/12 text-delvis-tint hover:bg-white/20'"
+      >{{ truncate(pair.question.content) }}</button>
+    </div>
+
+    <!-- Corpo: grelha de blocos ou estados vazio/a carregar/erro -->
+    <div class="flex-1 min-h-0 overflow-y-auto px-5 pb-3" aria-live="polite">
+      <!-- Vazio -->
+      <div v-if="!pairs.length && !isActiveLoading" class="tutor-block">
+        <span class="tutor-block-label">Explicação</span>
+        <p class="font-sans text-[12.5px] text-delvis-mute mb-3">Pergunta o que quiseres sobre esta página.</p>
+        <div class="flex flex-wrap gap-1.5">
+          <button
+            v-for="sug in SUGESTOES" :key="sug"
+            @click="$emit('ask', sug)"
+            type="button"
+            class="tutor-pill bg-white text-delvis-cyan border border-delvis-cyan/40 hover:bg-delvis-surface"
+          >{{ sug }}</button>
+        </div>
+      </div>
+
+      <!-- A carregar -->
+      <div v-else-if="isActiveLoading" class="grid grid-cols-2 gap-[11px]">
+        <div class="tutor-block col-span-2 animate-pulse">
+          <span class="tutor-block-label">Resumo</span>
+          <div class="space-y-2">
+            <div class="h-3 rounded bg-delvis-line/70 w-full"></div>
+            <div class="h-3 rounded bg-delvis-line/70 w-2/3"></div>
+          </div>
+        </div>
+        <div class="tutor-block animate-pulse">
+          <span class="tutor-block-label">&nbsp;</span>
+          <div class="h-3 rounded bg-delvis-line/70 w-full mb-2"></div>
+          <div class="h-3 rounded bg-delvis-line/70 w-4/5"></div>
+        </div>
+      </div>
+
+      <!-- Erro -->
+      <div v-else-if="error && activeIndex === pairs.length - 1" class="tutor-block">
+        <span class="tutor-block-label !text-delvis-mute">Sem resposta</span>
+        <p class="font-sans text-[12.5px] text-delvis-ink mb-3">{{ error }}</p>
+        <button @click="retry" type="button" class="tutor-pill bg-delvis-cyan text-white hover:bg-delvis-cyan-400">Tentar de novo</button>
+      </div>
+
+      <!-- Blocos da resposta -->
+      <div v-else-if="activeBlocks" class="grid grid-cols-2 gap-[11px]">
+        <div
+          v-for="(block, i) in activeBlocks" :key="i"
+          :class="isWide(block.tipo) ? 'col-span-2' : 'col-span-2 sm:col-span-1'"
+        >
+          <TutorBlock :block="block" @ir-pagina="p => $emit('ir-pagina', p)" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Input -->
+    <div class="shrink-0 px-6 pb-[18px] pt-2">
+      <div class="flex items-end gap-2 rounded-[999px] px-4 py-2" style="background: rgba(255,255,255,.14)">
+        <textarea
+          ref="inputEl"
+          v-model="draft"
+          :disabled="offline"
+          rows="1"
+          class="flex-1 bg-transparent border-none outline-none resize-none font-sans text-sm text-white placeholder:text-delvis-aqua/70 py-1.5 max-h-24"
+          :placeholder="offline ? 'Sem ligação ao tutor' : 'Pergunta ao tutor de IA...'"
+          @keydown.enter.exact.prevent="submit"
+          @keydown.esc="$emit('close')"
+        />
+        <button
+          @click="submit"
+          type="button"
+          class="tutor-pill bg-delvis-cyan text-white hover:bg-delvis-cyan-400 disabled:opacity-40 disabled:cursor-not-allowed"
+          :disabled="!draft.trim() || offline"
+        >Enviar</button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, watch, nextTick } from 'vue'
+import TutorBlock from './TutorBlock.vue'
+
+const props = defineProps({
+  messages: { type: Array, default: () => [] },
+  loading: { type: Boolean, default: false },
+  error: { type: String, default: '' },
+  currentPage: { type: Number, default: null },
+  offline: { type: Boolean, default: false },
+})
+const emit = defineEmits(['ask', 'close', 'ir-pagina'])
+
+const SUGESTOES = ['Explica isto de forma simples', 'Dá-me um exemplo', 'Faz-me uma pergunta sobre isto']
+const WIDE_TYPES = new Set(['resumo', 'codigo', 'quiz'])
+function isWide(tipo) {
+  return WIDE_TYPES.has(tipo)
+}
+
+function truncate(text, max = 26) {
+  const t = (text || '').trim()
+  return t.length > max ? t.slice(0, max) + '…' : t
+}
+
+const draft = ref('')
+const lastAsk = ref('')
+const activeIndex = ref(-1)
+const inputEl = ref(null)
+
+const pairs = computed(() => {
+  const result = []
+  let current = null
+  for (const m of props.messages) {
+    if (m.role === 'user') {
+      current = { question: m, assistant: null }
+      result.push(current)
+    } else if (m.role === 'assistant' && current) {
+      current.assistant = m
+    }
+  }
+  return result
+})
+
+watch(() => pairs.value.length, (n) => { activeIndex.value = n - 1 }, { immediate: true })
+
+const visiblePairs = computed(() => pairs.value.slice(-8))
+const hiddenCount = computed(() => Math.max(0, pairs.value.length - 8))
+
+const isActiveLoading = computed(() => props.loading && activeIndex.value === pairs.value.length - 1)
+
+const activePair = computed(() => pairs.value[activeIndex.value])
+const activeBlocks = computed(() => {
+  const a = activePair.value?.assistant
+  if (!a) return null
+  if (Array.isArray(a.blocks) && a.blocks.length) return a.blocks
+  return [{ tipo: 'resumo', texto: a.content || '' }]
+})
+
+function submit() {
+  const text = draft.value.trim()
+  if (!text || props.offline) return
+  lastAsk.value = text
+  draft.value = ''
+  emit('ask', text)
+}
+
+function retry() {
+  if (!lastAsk.value) return
+  emit('ask', lastAsk.value)
+}
+
+function focusInput() {
+  nextTick(() => inputEl.value?.focus())
+}
+defineExpose({ focusInput })
+</script>

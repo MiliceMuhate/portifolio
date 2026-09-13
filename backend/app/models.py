@@ -53,6 +53,10 @@ class BookTutorMessage(Base):
     book_id = Column(String(36), ForeignKey("books.id", ondelete="CASCADE"), nullable=False, index=True)
     role = Column(String(16), nullable=False)
     content = Column(Text, nullable=False)
+    # Blocos tipados da folha de explicação (só nas respostas do assistente;
+    # None nas mensagens do utilizador e nas respostas antigas anteriores a
+    # esta coluna — o frontend trata isso como um único bloco "resumo").
+    blocks = Column(json_column(), nullable=True)
     created_at = Column(DateTime(timezone=True), default=now, nullable=False)
 
     book = relationship("Book", back_populates="tutor_messages")

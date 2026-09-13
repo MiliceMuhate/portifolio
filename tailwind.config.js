@@ -25,10 +25,26 @@ export default {
           1: 'rgb(var(--text-1) / <alpha-value>)',
           2: 'rgb(var(--text-2) / <alpha-value>)',
           3: 'rgb(var(--text-3) / <alpha-value>)',
-        }
+        },
+        // Paleta "Delvis" — usada na topbar/folha de explicação do tutor de
+        // IA (ver .claude/DESIGN_SYSTEM.md). Acrescento pontual à paleta
+        // base-*/accent, não substitui: o resto da app continua nela.
+        delvis: {
+          teal: '#0d6a7c',
+          ink: '#09414e',
+          'teal-mid': '#2d92a4',
+          cyan: '#1898bf',
+          'cyan-400': '#36b3d6',
+          aqua: '#7cc6d4',
+          surface: '#f2fbfc',
+          tint: '#e4ffff',
+          line: '#cfe6ea',
+          mute: '#5d7b82',
+        },
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
+        sans: ['Quicksand', 'system-ui', 'sans-serif'],
+        display: ['Oswald', 'system-ui', 'sans-serif'],
         mono: ['JetBrains Mono', 'monospace'],
       }
     }

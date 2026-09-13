@@ -67,6 +67,7 @@ class TutorMessageRead(CamelModel):
     id: str
     role: str
     content: str
+    blocks: Optional[list[dict[str, Any]]] = None
     created_at: datetime
 
 
