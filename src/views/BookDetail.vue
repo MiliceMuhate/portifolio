@@ -17,9 +17,9 @@
     </Teleport>
 
     <!-- Leitor de PDF + painel direito, full-bleed (anula o padding do <main>) -->
-    <div v-if="book.hasPdf" class="-m-4 sm:-m-6 h-full flex flex-col lg:flex-row overflow-hidden">
+    <div v-if="book.hasPdf" class="-m-4 sm:-m-6 h-full min-h-0 flex flex-col lg:flex-row overflow-hidden">
       <div
-        class="flex-1 min-w-0 flex flex-col bg-base-1 border border-border rounded-t-[18px] overflow-hidden"
+        class="flex-1 min-w-0 min-h-0 flex flex-col bg-base-1 border border-border rounded-t-[18px] overflow-hidden"
         :class="isFullscreen ? 'fixed inset-0 z-50 rounded-none' : ''"
       >
         <!-- Seleção pendente: marcar, comentar, ou perguntar à IA -->
