@@ -630,6 +630,12 @@ async function loadPdf() {
     // reactiva da prop (que não retroactiva os refs de tamanho já
     // inicializados em cada uma).
     pdfDoc.value = doc
+    // O <PdfPage v-for> só existe no template quando pdfLoading é false
+    // (antes disso mostra "A carregar documento...") — tem de ficar false
+    // AQUI, antes do salto de retomar a leitura mais abaixo, e não só no
+    // `finally` no fim da função: um goToPage() chamado com as páginas
+    // ainda por montar não encontra o elemento e não faz nada.
+    pdfLoading.value = false
 
     if (book.value && !book.value.totalPages) {
       store.update(route.params.id, { totalPages: pdfDoc.value.numPages })
