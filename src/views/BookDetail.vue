@@ -549,6 +549,17 @@ watch(() => book.value?.title, (title) => {
 onUnmounted(() => {
   pageHeader.clearHeader()
   tutorStore.clear()
+  // A posição só era gravada 1s depois de parar de fazer scroll — se a
+  // pessoa sair do livro dentro desse intervalo, a última página vista
+  // nunca chegava a ser persistida. Ao sair, força já a gravação da
+  // página corrente (currentPage já está sempre actualizado de forma
+  // síncrona em onPageInView, mesmo que o guardar em si esteja pendente).
+  if (progressTimeout) {
+    clearTimeout(progressTimeout)
+    if (book.value?.status === 'lendo') {
+      store.update(route.params.id, { currentPage: currentPage.value })
+    }
+  }
 })
 
 const sortedHighlights = computed(() =>
@@ -593,6 +604,14 @@ async function loadPdf() {
     if (book.value?.currentPage) {
       currentPage.value = Math.min(Math.max(book.value.currentPage, 1), pdfDoc.value.numPages)
       pageInput.value = currentPage.value
+      // Só actualizar os refs não retomava a leitura de facto — o leitor
+      // ficava sempre a mostrar a página 1, com o número da página a
+      // dizer outra coisa. Espera que as páginas montem (v-for reage a
+      // pdfDoc) antes de tentar saltar para lá.
+      if (currentPage.value > 1) {
+        await nextTick()
+        goToPage(currentPage.value)
+      }
     }
   } catch {
     pdfError.value = 'Não foi possível carregar o documento.'
@@ -605,7 +624,11 @@ function goToPage(n) {
   const max = pdfDoc.value?.numPages || 1
   const target = Math.min(Math.max(parseInt(n) || 1, 1), max)
   const el = pageEls.get(target)
-  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  // Instantâneo, não 'smooth': um scroll animado deixa uma janela em que as
+  // coordenadas do texto ainda estão a mudar — seleccionar texto (ou o
+  // próprio teste automatizado) durante essa animação agarra a página
+  // errada ou nada, porque o alvo do rato já não está onde estava.
+  if (el) el.scrollIntoView({ behavior: 'auto', block: 'start' })
 }
 function zoomIn() {
   scale.value = Math.min(scale.value + 0.2, 3)
