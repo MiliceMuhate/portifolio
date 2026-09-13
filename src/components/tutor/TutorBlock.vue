@@ -8,11 +8,11 @@
   <!-- Lista / escada: pares chave-valor -->
   <div v-else-if="block.tipo === 'lista' || block.tipo === 'escada'" class="tutor-block">
     <span class="tutor-block-label">{{ block.tipo === 'escada' ? 'Passo a passo' : 'Pontos-chave' }}</span>
-    <dl class="space-y-1.5">
-      <div v-for="(item, i) in block.itens" :key="i" class="grid grid-cols-[auto_1fr] gap-x-2.5 items-baseline">
-        <dt class="font-display font-semibold text-[11px] uppercase tracking-wide text-delvis-teal">{{ item.chave }}</dt>
+    <dl class="grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-1.5 items-baseline">
+      <template v-for="(item, i) in block.itens" :key="i">
+        <dt class="font-display font-semibold text-[11px] uppercase tracking-wide text-delvis-teal whitespace-nowrap">{{ item.chave }}</dt>
         <dd class="font-sans font-medium text-[12.5px] leading-[1.6] text-delvis-ink">{{ item.valor }}</dd>
-      </div>
+      </template>
     </dl>
   </div>
 
