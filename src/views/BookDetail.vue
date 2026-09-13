@@ -26,6 +26,7 @@
         <div
           v-if="pendingSelection"
           @mousedown.stop
+          @mouseup.stop
           class="p-3 bg-base-2 border-b border-accent/30 shrink-0 space-y-2"
         >
           <p class="text-text-2 text-xs italic line-clamp-2">"{{ pendingSelection.text }}"</p>
@@ -456,18 +457,24 @@ function closeTutor() {
   nextTick(() => pillEls.get('tutor')?.focus())
 }
 
-// Clicar em qualquer sítio fora da barra de cores cancela a marcação
-// pendente (a barra em si tem @mousedown.stop, por isso nunca chega aqui).
-function onDocumentMouseDown() {
-  if (pendingSelection.value) {
-    pendingSelection.value = null
-    pendingComment.value = ''
-    showAiActions.value = false
-    window.getSelection()?.removeAllRanges()
-  }
+// Um clique simples fora da barra (sem seleccionar texto novo) cancela a
+// marcação pendente. Isto corre no mouseup, não no mousedown: limpar já
+// no mousedown fechava a barra (encolhendo o layout, já que ocupa espaço
+// em fluxo normal por cima do leitor) a meio de um gesto de arrastar para
+// seleccionar texto noutro sítio — o mouseup desse arrasto acabava a
+// apanhar coordenadas já desactualizadas pelo encolher a meio do gesto,
+// resultando numa seleção vazia. A barra em si tem @mouseup.stop, por
+// isso cliques dentro dela (cores, botões) nunca chegam aqui.
+function onDocumentMouseUp() {
+  if (!pendingSelection.value) return
+  const sel = window.getSelection()
+  if (sel && !sel.isCollapsed && sel.toString().trim()) return
+  pendingSelection.value = null
+  pendingComment.value = ''
+  showAiActions.value = false
 }
-onMounted(() => document.addEventListener('mousedown', onDocumentMouseDown))
-onUnmounted(() => document.removeEventListener('mousedown', onDocumentMouseDown))
+onMounted(() => document.addEventListener('mouseup', onDocumentMouseUp))
+onUnmounted(() => document.removeEventListener('mouseup', onDocumentMouseUp))
 
 function onKeydown(e) {
   if (e.key === 'Escape' && isFullscreen.value) {
