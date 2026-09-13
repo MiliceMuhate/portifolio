@@ -654,7 +654,12 @@ watch(book, (b) => {
 // Carrega o documento automaticamente assim que o livro o tiver
 watch(() => book.value?.hasPdf, (hasPdf) => {
   if (hasPdf && !pdfDoc.value) loadPdf()
-  if (hasPdf) tutorStore.loadMessages(route.params.id).catch(() => {})
+  if (hasPdf) {
+    tutorStore.loadMessages(route.params.id).catch(() => {})
+    // Retoma a sessão activa (se houver) para que "Fechar sessão" continue
+    // a funcionar depois de reabrir o livro — ver stores/sessions.js.
+    sessionsStore.resume(route.params.id).catch(() => {})
+  }
 }, { immediate: true })
 
 async function loadPdf() {
@@ -806,10 +811,17 @@ async function ensureSession() {
 
 async function sendTutorMessage(content) {
   if (!content || !pdfDoc.value) return
-  const pageText = await extractPageText(currentPage.value)
+  // Continua a conversa visível na folha (a mesma página/trecho que a
+  // originou) em vez da página onde o leitor possa entretanto ter avançado
+  // a leitura enquanto lia a resposta anterior — só quando não há nenhuma
+  // conversa activa (folha vazia) é que a página actual é o contexto certo.
+  const activeQuestion = tutorPanelRef.value?.activeQuestion
+  const page = activeQuestion?.page ?? currentPage.value
+  const excerpt = activeQuestion?.excerpt
+  const pageText = await extractPageText(page)
   try {
     const sessionId = await ensureSession()
-    await tutorStore.sendMessage(route.params.id, { content, page: currentPage.value, pageText, sessionId })
+    await tutorStore.sendMessage(route.params.id, { content, page, pageText, excerpt, sessionId })
   } catch {
     // o erro já fica visível via tutorStore.error
   }
@@ -819,11 +831,15 @@ async function sendTutorMessage(content) {
 // daqui?"); a resposta aparece como um turno normal na folha, e por baixo
 // dela aparece o campo dedicado (ver TutorPanel.vue `sessionClosing`).
 async function fecharSessao() {
-  const sessionId = sessionsStore.current?.id
-  if (!sessionId) return
   sessionClosing.value = true
   const pageText = await extractPageText(currentPage.value)
   try {
+    // ensureSession() (não sessionsStore.current?.id directamente): reabrir
+    // o livro só retoma a sessão activa (ver sessionsStore.resume()) depois
+    // de o pedido resolver — sem isto, clicar em "Fechar sessão" antes de
+    // enviar qualquer mensagem nesta visita não tinha sessão nenhuma para
+    // fechar e o botão não fazia nada.
+    const sessionId = await ensureSession()
     await tutorStore.sendMessage(route.params.id, {
       content: '(fechar sessão)',
       page: currentPage.value,

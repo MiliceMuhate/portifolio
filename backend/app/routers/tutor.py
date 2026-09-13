@@ -1,3 +1,5 @@
+from typing import Optional
+
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -5,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.anthropic_client import call as anthropic_call
 from app.deps import get_current_uid, get_db, get_owned_book
 from app.models import BookTutorMessage, LearnerProfile, StudySession
-from app.schemas import TutorMessageCreate, TutorMessageQuizAnswer, TutorMessageRead
+from app.schemas import StudySessionRead, TutorMessageCreate, TutorMessageQuizAnswer, TutorMessageRead
 from app.tutor import meta as meta_module
 from app.tutor import orchestrator, prompt_builder
 from app.tutor.blocks_schema import BLOCKS_JSON_SCHEMA, serialize_blocks_to_text, validate_composition
@@ -25,6 +27,22 @@ def _get_or_create_profile(db: Session, uid: str) -> LearnerProfile:
         db.commit()
         db.refresh(profile)
     return profile
+
+
+@router.get("/{book_id}/tutor/session", response_model=Optional[StudySessionRead])
+def get_active_session(book_id: str, db: Session = Depends(get_db), uid: str = Depends(get_current_uid)):
+    """A sessão activa (não fechada) mais recente deste livro, se existir —
+    para o frontend retomá-la ao reabrir o livro em vez de perder a
+    referência a cada reload (a sessão só é criada lazily, mas cobre toda a
+    conversa livre até "Fechar sessão"; sem isto o botão de fechar não tinha
+    nada para fechar depois de um reload)."""
+    get_owned_book(db, book_id, uid)
+    return (
+        db.query(StudySession)
+        .filter(StudySession.book_id == book_id, StudySession.user_id == uid, StudySession.closed_at.is_(None))
+        .order_by(StudySession.started_at.desc())
+        .first()
+    )
 
 
 @router.get("/{book_id}/tutor/messages", response_model=list[TutorMessageRead])

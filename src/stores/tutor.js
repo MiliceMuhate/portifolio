@@ -2,13 +2,25 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { apiFetch } from '@/api/client'
 
+// O backend guarda o trecho seleccionado como `selection` (ver
+// schemas.py TutorMessageRead), mas o resto do frontend (TutorPanel.vue,
+// BookDetail.vue) sempre leu `.excerpt` — nome herdado de quando este
+// campo só existia localmente, antes de ser persistido a sério. Sem esta
+// normalização, uma mensagem vinda do servidor (reload, ou a resposta de
+// answerQuiz) perdia o trecho original de vista mesmo continuando a
+// existir na BD.
+function normalizeMessage(m) {
+  return m.selection && !m.excerpt ? { ...m, excerpt: m.selection } : m
+}
+
 export const useTutorStore = defineStore('tutor', () => {
   const messages = ref([])
   const loading = ref(false)
   const error = ref('')
 
   async function loadMessages(bookId) {
-    messages.value = await apiFetch(`/api/books/${bookId}/tutor/messages`)
+    const rows = await apiFetch(`/api/books/${bookId}/tutor/messages`)
+    messages.value = rows.map(normalizeMessage)
   }
 
   function clear() {
@@ -41,7 +53,7 @@ export const useTutorStore = defineStore('tutor', () => {
         method: 'POST',
         body: { content, page, pageText, selection: excerpt, sessionId, action },
       })
-      messages.value.push(reply)
+      messages.value.push(normalizeMessage(reply))
       return reply
     } catch (err) {
       messages.value = messages.value.filter(m => m.id !== userMessage.id)
@@ -76,7 +88,7 @@ export const useTutorStore = defineStore('tutor', () => {
       body: { blockIndex, escolhida },
     })
     const idx = messages.value.findIndex(m => m.id === messageId)
-    if (idx !== -1) messages.value[idx] = updated
+    if (idx !== -1) messages.value[idx] = normalizeMessage(updated)
     return updated
   }
 

@@ -9,6 +9,15 @@ export const useSessionsStore = defineStore('sessions', () => {
   const current = ref(null)
   const loading = ref(false)
 
+  // Retoma a sessão activa (não fechada) deste livro, se existir — chamado
+  // ao abrir o livro, para que "Fechar sessão" continue a funcionar depois
+  // de um reload (sem isto, `current` ficava sempre `null` até a próxima
+  // mensagem, e o botão não tinha nenhuma sessão para fechar).
+  async function resume(bookId) {
+    current.value = await apiFetch(`/api/books/${bookId}/tutor/session`)
+    return current.value
+  }
+
   async function start(bookId, { goal = 'livre', mode = 'leitura_acompanhada', plannedMinutes } = {}) {
     loading.value = true
     try {
@@ -35,5 +44,5 @@ export const useSessionsStore = defineStore('sessions', () => {
     current.value = null
   }
 
-  return { current, loading, start, close, clear }
+  return { current, loading, resume, start, close, clear }
 })

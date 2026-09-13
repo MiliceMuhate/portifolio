@@ -76,21 +76,31 @@
       </div>
     </div>
 
-    <!-- Chips de histórico -->
-    <div
-      v-if="pairs.length"
-      class="flex items-center gap-1.5 px-5 pb-3 overflow-x-auto shrink-0"
-      :class="{ 'opacity-40 pointer-events-none': offline }"
-      style="scrollbar-width: none"
-    >
-      <span v-if="hiddenCount > 0" class="font-sans text-[11px] font-medium text-delvis-tint/60 shrink-0">+{{ hiddenCount }}</span>
+    <!-- Histórico: botão que abre a lista vertical de conversas anteriores
+    deste livro — chips numa fila horizontal ficavam sempre cortados a meio
+    (sem indicação de que dava para arrastar), uma lista vertical lê-se
+    inteira. -->
+    <div v-if="pairs.length" class="px-5 pb-2.5 shrink-0" :class="{ 'opacity-40 pointer-events-none': offline }">
       <button
-        v-for="(pair, i) in visiblePairs" :key="pair.question.id"
-        @click="activeIndex = pairs.length - visiblePairs.length + i"
+        @click="historyOpen = !historyOpen"
         type="button"
-        class="rounded-full px-3 py-1.5 text-[13px] font-sans font-semibold whitespace-nowrap transition-colors shrink-0"
-        :class="(pairs.length - visiblePairs.length + i) === activeIndex ? 'bg-white text-delvis-teal' : 'bg-white/12 text-delvis-tint hover:bg-white/20'"
-      >{{ truncate(pair.question.excerpt || pair.question.content) }}</button>
+        class="tutor-pill bg-white/12 text-delvis-tint hover:bg-white/20 inline-flex items-center gap-1.5"
+      >
+        Histórico
+        <span class="font-sans font-semibold text-[10px] bg-white/20 rounded-full px-1.5 py-0.5">{{ pairs.length }}</span>
+      </button>
+      <div v-if="historyOpen" class="mt-2 rounded-2xl bg-white/10 max-h-48 overflow-y-auto divide-y divide-white/10">
+        <button
+          v-for="(pair, i) in pairs" :key="pair.question.id"
+          @click="selectPair(i)"
+          type="button"
+          class="w-full text-left px-3 py-2 font-sans text-[12.5px] transition-colors"
+          :class="i === activeIndex ? 'bg-white/20 text-white font-semibold' : 'text-delvis-tint hover:bg-white/10'"
+        >
+          <span class="line-clamp-1">{{ truncate(pair.question.excerpt || pair.question.content, 60) }}</span>
+          <span v-if="pair.question.page" class="text-[10.5px] text-delvis-aqua"> · p. {{ pair.question.page }}</span>
+        </button>
+      </div>
     </div>
 
     <!-- Corpo: grelha de blocos ou estados vazio/a carregar/erro -->
@@ -330,8 +340,11 @@ const pairs = computed(() => {
 
 watch(() => pairs.value.length, (n) => { activeIndex.value = n - 1 }, { immediate: true })
 
-const visiblePairs = computed(() => pairs.value.slice(-8))
-const hiddenCount = computed(() => Math.max(0, pairs.value.length - 8))
+const historyOpen = ref(false)
+function selectPair(i) {
+  activeIndex.value = i
+  historyOpen.value = false
+}
 
 const isActiveLoading = computed(() => props.loading && activeIndex.value === pairs.value.length - 1)
 
@@ -381,5 +394,10 @@ function retry() {
 function focusInput() {
   nextTick(() => inputEl.value?.focus())
 }
-defineExpose({ focusInput })
+// Exposto para BookDetail.vue: uma pergunta enviada pelo input de texto
+// continua a conversa que está visível no ecrã (a mesma página/trecho que
+// a originou), não a página onde o leitor possa entretanto ter avançado a
+// leitura — ver `sendTutorMessage` em BookDetail.vue.
+const activeQuestion = computed(() => activePair.value?.question || null)
+defineExpose({ focusInput, activeQuestion })
 </script>
