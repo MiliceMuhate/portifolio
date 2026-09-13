@@ -67,7 +67,7 @@
               v-for="action in AI_QUICK_ACTIONS" :key="action.key"
               @click="askAiAboutSelection(action)"
               class="btn-ghost w-full justify-start text-xs py-1.5 bg-base-3"
-            >{{ action.emoji }} {{ action.label }}</button>
+            >{{ action.label }}</button>
           </div>
         </div>
 
@@ -131,9 +131,12 @@
           :error="tutorStore.error"
           :current-page="currentPage"
           :offline="!pdfDoc"
+          :overrides="chipOverrides"
           @ask="sendTutorMessage"
           @close="closeTutor"
           @ir-pagina="goToPage"
+          @regenerate="regenerateExplanation"
+          @guardar="guardarNaMargem"
         />
       </div>
 
@@ -173,6 +176,30 @@
               </div>
             </template>
             <p v-else-if="h.comment" class="text-text-1 text-xs italic line-clamp-1 cursor-pointer" @click="toggleHighlightExpand(h)">"{{ h.comment }}"</p>
+          </div>
+
+          <!-- Explicações do tutor guardadas na margem ("Guardar na margem") -->
+          <div
+            v-for="note in savedExplanations" :key="note.id"
+            class="card w-full text-left p-3 space-y-2"
+          >
+            <div class="flex items-center gap-2">
+              <span class="text-xs px-1.5 py-0.5 rounded-full font-medium shrink-0 bg-cyan-100 text-cyan-700">Explicação</span>
+              <span class="text-text-3 text-xs flex-1">p. {{ note.pages }}</span>
+              <button
+                @click="goToPage(note.pages)"
+                class="text-text-3 hover:text-accent shrink-0"
+                title="Ir à página"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"/></svg>
+              </button>
+              <button @click="deleteNote(note.id)" class="text-text-3 hover:text-red-500 shrink-0" title="Apagar">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+              </button>
+            </div>
+            <div class="space-y-1.5">
+              <TutorBlock v-for="(block, i) in note.blocks" :key="i" :block="block" />
+            </div>
           </div>
         </template>
 
@@ -349,6 +376,7 @@ import { apiFetchBlob } from '@/api/client'
 import { getDocument } from '@/pdf/pdfjs'
 import PdfPage from '@/components/PdfPage.vue'
 import TutorPanel from '@/components/tutor/TutorPanel.vue'
+import TutorBlock from '@/components/tutor/TutorBlock.vue'
 
 const route = useRoute()
 const store = useBooksStore()
@@ -387,11 +415,13 @@ const noSelectableText = ref(false)
 const showAiActions = ref(false)
 const tutorPanelRef = ref(null)
 
+// As 3 acções canónicas sobre um trecho seleccionado (ver
+// .claude/ARCHITECTURE.md — Tutor IA): a pergunta é gerada a partir da
+// intenção, o utilizador não escreve nada.
 const AI_QUICK_ACTIONS = [
-  { key: 'explicar', emoji: '💡', label: 'Explique', prompt: text => `Explica isto, por favor: "${text}"` },
-  { key: 'exemplo', emoji: '🔍', label: 'Dê um exemplo', prompt: text => `Dá-me um exemplo prático relacionado com isto: "${text}"` },
-  { key: 'simples', emoji: '🧒', label: 'Explique de forma simples', prompt: text => `Explica isto de forma simples, como se estivesses a explicar a um principiante: "${text}"` },
-  { key: 'pergunta', emoji: '❓', label: 'Faça-me uma pergunta', prompt: text => `Faz-me uma pergunta sobre isto, para eu testar se percebi bem: "${text}"` },
+  { key: 'explicar', label: 'Explicar', prompt: text => `Explica isto, por favor: "${text}"` },
+  { key: 'analogia', label: 'Analogia', prompt: text => `Dá-me uma analogia do quotidiano para isto: "${text}"` },
+  { key: 'exercicio', label: 'Exercício', prompt: text => `Dá-me um exercício de prática sobre isto: "${text}"` },
 ]
 
 const pillEls = new Map()
@@ -486,9 +516,19 @@ function noteTypeConfig(type) {
     'resumo':   { label: 'Resumo',   class: 'bg-blue-100 text-blue-700' },
     'dúvida':   { label: 'Dúvida',   class: 'bg-red-100 text-red-700' },
     'destaque': { label: 'Destaque', class: 'bg-green-100 text-green-700' },
+    'explicacao': { label: 'Explicação', class: 'bg-cyan-100 text-cyan-700' },
   }
   return map[type] || map['nota']
 }
+
+// Explicações do tutor "guardadas na margem" (ver TutorPanel.vue) vivem em
+// form.pageNotes como qualquer outra anotação, mas com os blocos
+// estruturados preservados (não só texto achatado) — aparecem na aba
+// Marcações, não na lista genérica de Anotações (essa é só para livros
+// sem PDF).
+const savedExplanations = computed(() =>
+  [...form.pageNotes.filter(n => n.type === 'explicacao')].sort((a, b) => (parseInt(a.pages) || 0) - (parseInt(b.pages) || 0))
+)
 
 function swatchClass(color) {
   return {
@@ -628,6 +668,50 @@ async function sendTutorMessage(content) {
   } catch {
     // o erro já fica visível via tutorStore.error
   }
+}
+
+// Novas versões de uma explicação já existente ("Mais simples"/"Dar
+// exercício") — por questionId, ver TutorPanel.vue `overrides`. Não
+// passam por tutorStore.messages: o backend grava a pergunta/resposta na
+// mesma (conta para o histórico da conversa), mas no cliente substituem o
+// chip de origem em vez de criarem um novo.
+const chipOverrides = reactive({})
+
+async function regenerateExplanation(question, tipo) {
+  if (!pdfDoc.value) return
+  const page = question.page || currentPage.value
+  const prompts = {
+    simples: 'Explica de forma mais simples o que acabaste de dizer sobre isto.',
+    exercicio: 'Dá-me um exercício de prática sobre isto.',
+  }
+  chipOverrides[question.id] = { loading: true, error: '', blocks: chipOverrides[question.id]?.blocks }
+  try {
+    const pageText = await extractPageText(page)
+    const reply = await tutorStore.regenerate(route.params.id, { content: prompts[tipo], page, pageText })
+    chipOverrides[question.id] = { loading: false, error: '', blocks: reply.blocks }
+  } catch (err) {
+    chipOverrides[question.id] = {
+      loading: false,
+      blocks: chipOverrides[question.id]?.blocks,
+      error: err.message || 'Não foi possível gerar uma nova versão.',
+    }
+  }
+}
+
+// "Guardar na margem": promove a explicação activa a anotação permanente
+// do livro (aba Marcações), com os blocos preservados para poder
+// voltar a renderizá-la por inteiro (não só o texto achatado).
+function guardarNaMargem(blocks, page) {
+  form.pageNotes.push({
+    id: Date.now().toString(),
+    title: '',
+    pages: String(page || currentPage.value),
+    type: 'explicacao',
+    content: blocks.find(b => b.tipo === 'resumo')?.texto || '',
+    blocks: JSON.parse(JSON.stringify(blocks)),
+    createdAt: new Date().toISOString(),
+  })
+  save()
 }
 
 // Pergunta rápida ao tutor de IA sobre o trecho selecionado (ver a barra

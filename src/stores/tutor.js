@@ -21,6 +21,7 @@ export const useTutorStore = defineStore('tutor', () => {
       id: `local-${Date.now()}`,
       role: 'user',
       content,
+      page,
       createdAt: new Date().toISOString(),
     }
     messages.value.push(userMessage)
@@ -41,5 +42,17 @@ export const useTutorStore = defineStore('tutor', () => {
     }
   }
 
-  return { messages, loading, error, loadMessages, clear, sendMessage }
+  // Pede uma nova versão de uma explicação já existente (ex: "Mais
+  // simples", "Dar exercício") sem a acrescentar a `messages` — o backend
+  // grava-a na mesma (conta para o histórico de conversa de perguntas
+  // futuras), mas no cliente ela substitui o conteúdo do chip de origem em
+  // vez de criar um chip novo (ver TutorPanel.vue `overrides`).
+  async function regenerate(bookId, { content, page, pageText }) {
+    return apiFetch(`/api/books/${bookId}/tutor/messages`, {
+      method: 'POST',
+      body: { content, page, pageText },
+    })
+  }
+
+  return { messages, loading, error, loadMessages, clear, sendMessage, regenerate }
 })

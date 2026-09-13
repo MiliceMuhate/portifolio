@@ -84,14 +84,38 @@
       </div>
 
       <!-- Blocos da resposta -->
-      <div v-else-if="activeBlocks" class="grid grid-cols-2 gap-[11px]">
-        <div
-          v-for="(block, i) in activeBlocks" :key="i"
-          :class="isWide(block.tipo) ? 'col-span-2' : 'col-span-2 sm:col-span-1'"
-        >
-          <TutorBlock :block="block" @ir-pagina="p => $emit('ir-pagina', p)" />
+      <template v-else-if="activeBlocks">
+        <div class="grid grid-cols-2 gap-[11px]">
+          <div
+            v-for="(block, i) in activeBlocks" :key="i"
+            :class="isWide(block.tipo) ? 'col-span-2' : 'col-span-2 sm:col-span-1'"
+          >
+            <TutorBlock :block="block" @ir-pagina="p => $emit('ir-pagina', p)" />
+          </div>
         </div>
-      </div>
+
+        <!-- Acções sobre a explicação activa: nova versão (substitui este
+        chip) ou promover a anotação permanente do livro -->
+        <div v-if="!activeOverride?.loading" class="flex flex-wrap gap-1.5 mt-[11px]">
+          <button
+            @click="$emit('regenerate', activePair.question, 'simples')"
+            type="button"
+            class="tutor-pill bg-white/12 text-delvis-tint hover:bg-white/20"
+          >Mais simples</button>
+          <button
+            @click="$emit('regenerate', activePair.question, 'exercicio')"
+            type="button"
+            class="tutor-pill bg-white/12 text-delvis-tint hover:bg-white/20"
+          >Dar exercício</button>
+          <button
+            @click="$emit('guardar', activeBlocks, activePair.question.page)"
+            type="button"
+            class="tutor-pill bg-delvis-cyan text-white hover:bg-delvis-cyan-400"
+          >Guardar na margem</button>
+        </div>
+        <p v-else class="font-sans text-[11.5px] text-delvis-aqua mt-2 italic">A gerar nova versão...</p>
+        <p v-if="activeOverride?.error" class="font-sans text-[11.5px] text-red-200 mt-1">{{ activeOverride.error }}</p>
+      </template>
     </div>
 
     <!-- Input -->
@@ -128,8 +152,13 @@ const props = defineProps({
   error: { type: String, default: '' },
   currentPage: { type: Number, default: null },
   offline: { type: Boolean, default: false },
+  // Versões regeneradas ("Mais simples"/"Dar exercício") por id da
+  // pergunta de origem — ver BookDetail.vue `chipOverrides`. Substituem o
+  // conteúdo do chip em vez de criarem um novo (a app não guarda um
+  // histórico de versões: cada regeneração troca a anterior).
+  overrides: { type: Object, default: () => ({}) },
 })
-const emit = defineEmits(['ask', 'close', 'ir-pagina'])
+const emit = defineEmits(['ask', 'close', 'ir-pagina', 'regenerate', 'guardar'])
 
 const SUGESTOES = ['Explica isto de forma simples', 'Dá-me um exemplo', 'Faz-me uma pergunta sobre isto']
 const WIDE_TYPES = new Set(['resumo', 'codigo', 'quiz'])
@@ -169,7 +198,14 @@ const hiddenCount = computed(() => Math.max(0, pairs.value.length - 8))
 const isActiveLoading = computed(() => props.loading && activeIndex.value === pairs.value.length - 1)
 
 const activePair = computed(() => pairs.value[activeIndex.value])
+const activeOverride = computed(() => {
+  const id = activePair.value?.question?.id
+  return id ? props.overrides[id] : null
+})
 const activeBlocks = computed(() => {
+  const override = activeOverride.value
+  if (override?.blocks?.length) return override.blocks
+
   const a = activePair.value?.assistant
   if (!a) return null
   if (Array.isArray(a.blocks) && a.blocks.length) return a.blocks
