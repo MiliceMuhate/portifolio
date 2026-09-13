@@ -759,31 +759,40 @@ async function sendTutorMessage(content) {
   }
 }
 
-// Novas versões de uma explicação já existente ("Mais simples"/"Dar
-// exercício") — por questionId, ver TutorPanel.vue `overrides`. Não
-// passam por tutorStore.messages: o backend grava a pergunta/resposta na
-// mesma (conta para o histórico da conversa), mas no cliente substituem o
-// chip de origem em vez de criarem um novo.
+// Versões extra pedidas sobre uma explicação já existente ("Mais
+// simples"/"Dar exercício") — por questionId, ver TutorPanel.vue
+// `overrides`. Não passam por tutorStore.messages: o backend grava a
+// pergunta/resposta na mesma (conta para o histórico da conversa), mas
+// no cliente acrescentam-se por baixo da explicação original em vez de
+// a substituírem — trocar o conteúdo todo a cada pedido tornava
+// impossível seguir um raciocínio único (o utilizador via sempre outra
+// coisa onde estava a ler).
 const chipOverrides = reactive({})
+
+const REGENERATE_PROMPTS = {
+  simples: 'Explica de forma mais simples o que acabaste de dizer sobre isto.',
+  exercicio: 'Dá-me um exercício de prática sobre isto.',
+}
+const REGENERATE_LABELS = {
+  simples: 'Mais simples',
+  exercicio: 'Exercício',
+}
 
 async function regenerateExplanation(question, tipo) {
   if (!pdfDoc.value) return
   const page = question.page || currentPage.value
-  const prompts = {
-    simples: 'Explica de forma mais simples o que acabaste de dizer sobre isto.',
-    exercicio: 'Dá-me um exercício de prática sobre isto.',
-  }
-  chipOverrides[question.id] = { loading: true, error: '', blocks: chipOverrides[question.id]?.blocks }
+  if (!chipOverrides[question.id]) chipOverrides[question.id] = { loading: false, error: '', extra: [] }
+  const entry = chipOverrides[question.id]
+  entry.loading = true
+  entry.error = ''
   try {
     const pageText = await extractPageText(page)
-    const reply = await tutorStore.regenerate(route.params.id, { content: prompts[tipo], page, pageText })
-    chipOverrides[question.id] = { loading: false, error: '', blocks: reply.blocks }
+    const reply = await tutorStore.regenerate(route.params.id, { content: REGENERATE_PROMPTS[tipo], page, pageText })
+    entry.extra.push({ label: REGENERATE_LABELS[tipo], blocks: reply.blocks })
   } catch (err) {
-    chipOverrides[question.id] = {
-      loading: false,
-      blocks: chipOverrides[question.id]?.blocks,
-      error: err.message || 'Não foi possível gerar uma nova versão.',
-    }
+    entry.error = err.message || 'Não foi possível gerar mais conteúdo.'
+  } finally {
+    entry.loading = false
   }
 }
 

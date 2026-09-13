@@ -93,7 +93,7 @@
         </p>
         <div class="grid grid-cols-2 gap-[11px]">
           <div
-            v-for="(block, i) in activeBlocks" :key="i"
+            v-for="(block, i) in activeBlocks.base" :key="i"
             class="min-w-0"
             :class="isWide(block.tipo) ? 'col-span-2' : 'col-span-2 sm:col-span-1'"
           >
@@ -101,8 +101,28 @@
           </div>
         </div>
 
-        <!-- Acções sobre a explicação activa: nova versão (substitui este
-        chip) ou promover a anotação permanente do livro -->
+        <!-- Versões extra ("Mais simples"/"Dar exercício") acrescentam-se
+        por baixo, cada uma com o seu separador — nunca substituem o que já
+        lá estava, para não quebrar o fio de raciocínio a meio da leitura. -->
+        <div v-for="(group, gi) in activeBlocks.groups" :key="gi" class="mt-3">
+          <div class="flex items-center gap-2 mb-2">
+            <div class="h-px flex-1 bg-white/15"></div>
+            <span class="font-sans font-bold uppercase tracking-[.18em] text-[10px] text-delvis-aqua shrink-0">{{ group.label }}</span>
+            <div class="h-px flex-1 bg-white/15"></div>
+          </div>
+          <div class="grid grid-cols-2 gap-[11px]">
+            <div
+              v-for="(block, i) in group.blocks" :key="i"
+              class="min-w-0"
+              :class="isWide(block.tipo) ? 'col-span-2' : 'col-span-2 sm:col-span-1'"
+            >
+              <TutorBlock :block="block" @ir-pagina="p => $emit('ir-pagina', p)" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Acções sobre a explicação activa: mais uma versão (acrescenta
+        por baixo) ou promover tudo a anotação permanente do livro -->
         <div v-if="!activeOverride?.loading" class="flex flex-wrap gap-1.5 mt-[11px]">
           <button
             @click="$emit('regenerate', activePair.question, 'simples')"
@@ -115,12 +135,12 @@
             class="tutor-pill bg-white/12 text-delvis-tint hover:bg-white/20"
           >Dar exercício</button>
           <button
-            @click="$emit('guardar', activeBlocks, activePair.question.page, activePair.question.excerpt)"
+            @click="$emit('guardar', allActiveBlocks, activePair.question.page, activePair.question.excerpt)"
             type="button"
             class="tutor-pill bg-delvis-cyan text-white hover:bg-delvis-cyan-400"
           >Guardar na margem</button>
         </div>
-        <p v-else class="font-sans text-[11.5px] text-delvis-aqua mt-2 italic">A gerar nova versão...</p>
+        <p v-else class="font-sans text-[11.5px] text-delvis-aqua mt-2 italic">A gerar mais conteúdo...</p>
         <p v-if="activeOverride?.error" class="font-sans text-[11.5px] text-red-200 mt-1">{{ activeOverride.error }}</p>
       </template>
     </div>
@@ -209,14 +229,19 @@ const activeOverride = computed(() => {
   const id = activePair.value?.question?.id
   return id ? props.overrides[id] : null
 })
+// { base, groups } — a explicação original nunca é substituída; cada
+// "Mais simples"/"Dar exercício" acrescenta um `group` novo por baixo
+// (ver activeOverride.extra, preenchido em BookDetail.vue).
 const activeBlocks = computed(() => {
-  const override = activeOverride.value
-  if (override?.blocks?.length) return override.blocks
-
   const a = activePair.value?.assistant
   if (!a) return null
-  if (Array.isArray(a.blocks) && a.blocks.length) return a.blocks
-  return [{ tipo: 'resumo', texto: a.content || '' }]
+  const base = Array.isArray(a.blocks) && a.blocks.length ? a.blocks : [{ tipo: 'resumo', texto: a.content || '' }]
+  const groups = activeOverride.value?.extra || []
+  return { base, groups }
+})
+const allActiveBlocks = computed(() => {
+  if (!activeBlocks.value) return []
+  return [...activeBlocks.value.base, ...activeBlocks.value.groups.flatMap(g => g.blocks)]
 })
 
 function submit() {
