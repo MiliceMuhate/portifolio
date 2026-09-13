@@ -383,6 +383,11 @@ const route = useRoute()
 const store = useBooksStore()
 const tutorStore = useTutorStore()
 const pageHeader = usePageHeaderStore()
+// Capturado uma vez (não `route.params.id` directamente) para uso em
+// onUnmounted: o Vue Router já actualizou `route` para a rota nova antes
+// de desmontar este componente, por isso `route.params.id` aí já não é
+// fiável — usar sempre isto, nunca a leitura reactiva, na saída.
+const bookId = route.params.id
 
 const HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'red', 'purple']
 const RIGHT_TABS = [
@@ -557,7 +562,7 @@ onUnmounted(() => {
   if (progressTimeout) {
     clearTimeout(progressTimeout)
     if (book.value?.status === 'lendo') {
-      store.update(route.params.id, { currentPage: currentPage.value })
+      store.update(bookId, { currentPage: currentPage.value })
     }
   }
 })
@@ -642,8 +647,15 @@ let progressTimeout = null
 function onPageInView(n) {
   currentPage.value = n
   pageInput.value = n
-  pendingSelection.value = null
-  pendingComment.value = ''
+  // Só descarta a seleção pendente quando o utilizador saiu mesmo da
+  // página onde a fez — o observer de "página visível" (threshold 0.5)
+  // pode disparar de novo para a MESMA página (ex: scroll residual logo
+  // a seguir a uma seleção) e estava a apagar a barra de seleção que
+  // acabara de aparecer, mesmo sem o utilizador ter mudado de página.
+  if (pendingSelection.value && pendingSelection.value.page !== n) {
+    pendingSelection.value = null
+    pendingComment.value = ''
+  }
 
   if (book.value?.status === 'lendo') {
     clearTimeout(progressTimeout)
