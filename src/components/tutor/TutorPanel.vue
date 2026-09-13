@@ -94,6 +94,7 @@
         <div class="grid grid-cols-2 gap-[11px]">
           <div
             v-for="(block, i) in activeBlocks" :key="i"
+            class="min-w-0"
             :class="isWide(block.tipo) ? 'col-span-2' : 'col-span-2 sm:col-span-1'"
           >
             <TutorBlock :block="block" @ir-pagina="p => $emit('ir-pagina', p)" />

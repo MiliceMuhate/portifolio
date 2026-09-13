@@ -11,7 +11,7 @@
     <dl class="grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-1.5 items-baseline">
       <template v-for="(item, i) in block.itens" :key="i">
         <dt class="font-display font-semibold text-[11px] uppercase tracking-wide text-delvis-teal whitespace-nowrap">{{ item.chave }}</dt>
-        <dd class="font-sans font-medium text-[12.5px] leading-[1.6] text-delvis-ink">{{ item.valor }}</dd>
+        <dd class="min-w-0 font-sans font-medium text-[12.5px] leading-[1.6] text-delvis-ink break-words">{{ item.valor }}</dd>
       </template>
     </dl>
   </div>
