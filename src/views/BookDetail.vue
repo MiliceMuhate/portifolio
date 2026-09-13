@@ -642,6 +642,17 @@ async function loadPdf() {
       // dizer outra coisa. Espera que as páginas montem (v-for reage a
       // pdfDoc) antes de tentar saltar para lá.
       if (currentPage.value > 1) {
+        // A página 1 está sempre visível por omissão antes deste salto —
+        // o observer de "página visível" do PdfPage.vue dispara para ela
+        // quase de imediato, e sem isto onPageInView(1) sobrepunha logo
+        // currentPage de volta a 1 (e chegava a gravá-lo assim no
+        // servidor), perdendo a posição retomada antes mesmo do salto
+        // acontecer. Ignora esses avisos até a página-alvo confirmar.
+        resumingToPage = currentPage.value
+        // Rede de segurança: se por alguma razão a página-alvo nunca
+        // confirmar (ex: elemento não encontrado), não bloquear o
+        // acompanhamento da leitura para sempre.
+        setTimeout(() => { resumingToPage = null }, 3000)
         await nextTick()
         goToPage(currentPage.value)
       }
@@ -672,7 +683,15 @@ function zoomOut() {
 
 // Atualizado pelo scroll contínuo: cada página avisa quando entra na vista
 let progressTimeout = null
+// Ver loadPdf(): enquanto não for null, ignora avisos de páginas que não
+// sejam esta — evita que a página 1 (sempre visível antes do salto de
+// retomar a leitura) sobreponha currentPage antes de lá chegarmos.
+let resumingToPage = null
 function onPageInView(n) {
+  if (resumingToPage !== null) {
+    if (n !== resumingToPage) return
+    resumingToPage = null
+  }
   currentPage.value = n
   pageInput.value = n
   // Só descarta a seleção pendente quando o utilizador saiu mesmo da
