@@ -86,6 +86,7 @@
               :pdf-doc="pdfDoc"
               :page-number="n"
               :scale="scale"
+              :default-size="defaultPageSize"
               :highlights="highlightsForPage(n)"
               @highlight-request="onHighlightRequest"
               @render-error="onRenderError"
@@ -410,6 +411,13 @@ const pdfError = ref('')
 const currentPage = ref(1)
 const pageInput = ref(1)
 const scale = ref(1.2)
+// Tamanho da página 1 à escala actual, passado a cada <PdfPage> como
+// ponto de partida (ver PdfPage.vue `defaultSize`) — evita que um livro
+// com muitas páginas monte todas a 300x400 e vá corrigindo uma a uma via
+// pedidos assíncronos separados ao worker do pdf.js, o que empurrava o
+// conteúdo por baixo do rato durante segundos logo após abrir ou saltar
+// de página.
+const defaultPageSize = shallowRef(null)
 const pendingSelection = ref(null)
 const pendingComment = ref('')
 const scrollArea = ref(null)
@@ -601,7 +609,18 @@ async function loadPdf() {
   noSelectableText.value = false
   try {
     const buffer = await apiFetchBlob(`/api/books/${route.params.id}/pdf`)
-    pdfDoc.value = await getDocument({ data: buffer }).promise
+    const doc = await getDocument({ data: buffer }).promise
+
+    const firstPage = await doc.getPage(1)
+    const viewport = firstPage.getViewport({ scale: scale.value })
+    defaultPageSize.value = { width: viewport.width, height: viewport.height }
+
+    // Só agora exposto ao template (o <PdfPage v-for> reage a isto) — para
+    // que `defaultPageSize` já esteja pronto quando as N páginas montarem
+    // todas de uma vez, em vez de só chegar depois via uma actualização
+    // reactiva da prop (que não retroactiva os refs de tamanho já
+    // inicializados em cada uma).
+    pdfDoc.value = doc
 
     if (book.value && !book.value.totalPages) {
       store.update(route.params.id, { totalPages: pdfDoc.value.numPages })

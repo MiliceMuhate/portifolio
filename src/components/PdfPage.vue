@@ -31,6 +31,15 @@ const props = defineProps({
   pageNumber: { type: Number, required: true },
   scale: { type: Number, required: true },
   highlights: { type: Array, default: () => [] },
+  // Tamanho por omissão (normalmente o da página 1, ver BookDetail.vue)
+  // usado antes desta página em concreto medir a sua própria — sem isto,
+  // cada uma das N páginas monta com um placeholder de 300x400 e só
+  // corrige para o tamanho real depois de um round-trip próprio ao
+  // worker do pdf.js; com muitas páginas de uma vez (um livro inteiro),
+  // essas correcções ficam em fila e vão empurrando o conteúdo abaixo
+  // durante vários segundos — exactamente quando selecionar texto fica
+  // pouco fiável (as coordenadas mudam por baixo do rato).
+  defaultSize: { type: Object, default: null },
 })
 const emit = defineEmits(['highlight-request', 'render-error', 'in-view', 'text-check'])
 
@@ -38,8 +47,8 @@ const pageWrapper = ref(null)
 const canvasEl = ref(null)
 const textLayerEl = ref(null)
 const rendered = ref(false)
-const pageWidth = ref(300)
-const pageHeight = ref(400)
+const pageWidth = ref(props.defaultSize?.width || 300)
+const pageHeight = ref(props.defaultSize?.height || 400)
 
 let page = null
 let renderTask = null
