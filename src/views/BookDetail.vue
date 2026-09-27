@@ -1,6 +1,6 @@
 <template>
   <div v-if="book" class="h-full">
-    <!-- Pills da topbar (Marcações/Comentários/Tutor IA), teleportados para
+    <!-- Ações da sessão, teleportadas para
     o cabeçalho global — ver #app-header-actions em AppHeader.vue -->
     <Teleport to="#app-header-actions">
       <template v-if="book.hasPdf">
@@ -22,24 +22,31 @@
         class="flex-1 min-w-0 min-h-0 flex flex-col bg-base-1 border border-border rounded-t-[18px] overflow-hidden"
         :class="isFullscreen ? 'fixed inset-0 z-50 rounded-none' : ''"
       >
-        <!-- Seleção pendente: marcar, comentar, ou perguntar à IA -->
+        <!-- Ações aparecem junto ao trecho, sem deslocar o PDF. -->
         <div
           v-if="pendingSelection"
           @mousedown.stop
           @mouseup.stop
-          class="p-3 bg-base-2 border-b border-accent/30 shrink-0 space-y-2"
+          class="selection-toolbar fixed z-[60] w-[min(320px,calc(100vw-24px))] p-2.5 rounded-xl bg-base-1 border border-border shadow-xl space-y-2"
+          :style="selectionPosition"
         >
-          <p class="text-text-2 text-xs italic line-clamp-2">"{{ pendingSelection.text }}"</p>
+          <p class="text-text-2 text-xs italic line-clamp-1 px-1">“{{ pendingSelection.text }}”</p>
 
-          <template v-if="!showAiActions">
+          <div class="flex flex-wrap gap-1">
+            <button @click="askAiAboutSelection(AI_QUICK_ACTIONS[0])" class="btn-secondary text-xs py-1 px-2">✨ Explicar</button>
+            <button @click="askAiAboutSelection(AI_QUICK_ACTIONS[1])" class="btn-ghost text-xs py-1 px-2">Dar exemplo</button>
+            <button @click="showSelectionNote = !showSelectionNote" class="btn-ghost text-xs py-1 px-2">{{ showSelectionNote ? 'Fechar nota' : 'Anotar' }}</button>
+            <button @click="confirmHighlight('yellow')" class="btn-ghost text-xs py-1 px-2">Destacar</button>
+          </div>
+          <template v-if="showSelectionNote">
             <textarea
               v-model="pendingComment"
               class="input resize-none text-xs"
               rows="2"
-              placeholder="Comentário (opcional)..."
+              placeholder="A tua nota sobre este trecho..."
             />
             <div class="flex items-center gap-2">
-              <span class="text-text-3 text-xs shrink-0">Marcar com:</span>
+              <span class="text-text-3 text-xs shrink-0">Cor:</span>
               <button
                 v-for="c in HIGHLIGHT_COLORS" :key="c"
                 @click="confirmHighlight(c)"
@@ -49,10 +56,6 @@
               />
               <div class="flex-1"></div>
               <button
-                @click="showAiActions = true"
-                class="btn-secondary text-xs py-1 px-2 shrink-0"
-              >🤖 Perguntar à IA</button>
-              <button
                 @click="confirmHighlight(null)"
                 class="btn-secondary text-xs py-1 px-2 shrink-0"
                 :disabled="!pendingComment.trim()"
@@ -60,16 +63,6 @@
               >Comentar</button>
             </div>
           </template>
-
-          <!-- Perguntas rápidas ao tutor de IA sobre o trecho selecionado -->
-          <div v-else class="space-y-1.5">
-            <button @click="showAiActions = false" class="text-text-3 hover:text-text-2 text-xs">← Voltar</button>
-            <button
-              v-for="action in AI_QUICK_ACTIONS" :key="action.key"
-              @click="askAiAboutSelection(action)"
-              class="btn-ghost w-full justify-start text-xs py-1.5 bg-base-3"
-            >{{ action.label }}</button>
-          </div>
         </div>
 
         <!-- Corpo do leitor: scroll contínuo por todas as páginas -->
@@ -124,7 +117,7 @@
       <!-- Painel direito: folha de explicação do tutor, ou marcações/comentários -->
       <div
         v-if="rightTab === 'tutor'"
-        class="fixed left-0 right-0 top-0 bottom-0 z-50 sm:top-auto sm:h-[72vh] sm:z-40 md:static md:inset-auto md:h-full md:w-[46%] md:z-auto md:shrink-0 xl:w-[560px]"
+        class="fixed left-0 right-0 top-0 bottom-0 z-50 sm:top-auto sm:h-[72vh] sm:z-40 md:static md:inset-auto md:h-full md:w-[35%] md:max-w-[440px] md:z-auto md:shrink-0"
       >
         <TutorPanel
           ref="tutorPanelRef"
@@ -154,13 +147,19 @@
         v-else-if="rightTab"
         class="md:w-[300px] md:shrink-0 overflow-y-auto max-h-[50vh] md:max-h-none bg-base-1 border-t md:border-t-0 md:border-l border-border p-3 space-y-3"
       >
-        <!-- Aba: todas as marcações (editar/apagar acontece só aqui) -->
-        <template v-if="rightTab === 'marcacoes'">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-text-1 font-semibold text-sm">Notas do livro</h2>
+          <button @click="rightTab = null" class="btn-ghost text-xs" aria-label="Fechar notas">Fechar</button>
+        </div>
+        <div class="flex gap-1 border-b border-border pb-2" aria-label="Filtrar notas">
+          <button v-for="filter in NOTES_FILTERS" :key="filter.key" @click="notesFilter = filter.key" class="btn-ghost text-xs py-1 px-2" :class="notesFilter === filter.key ? 'bg-base-3 text-text-1' : 'text-text-3'">{{ filter.label }}</button>
+        </div>
+        <template v-if="notesFilter !== 'comentarios'">
           <p v-if="sortedHighlights.length === 0" class="text-text-3 text-xs text-center py-8">
             Seleciona texto no documento para marcar
           </p>
           <div
-            v-for="h in sortedHighlights" :key="h.id"
+            v-for="h in visibleHighlights" :key="h.id"
             class="card w-full text-left p-3 space-y-2"
           >
             <div class="flex items-center gap-2 cursor-pointer" @click="toggleHighlightExpand(h)">
@@ -189,7 +188,7 @@
           </div>
 
           <!-- Explicações do tutor guardadas na margem ("Guardar na margem") -->
-          <div
+          <div v-if="notesFilter !== 'destaques'"
             v-for="note in savedExplanations" :key="note.id"
             class="card w-full text-left p-3 space-y-2"
           >
@@ -214,7 +213,7 @@
           </div>
 
           <!-- "O que levas daqui?" de sessões fechadas (doc 02 §5.2) -->
-          <div
+          <div v-if="notesFilter !== 'destaques'"
             v-for="note in sessionSummaries" :key="note.id"
             class="card w-full text-left p-3 space-y-2"
           >
@@ -229,7 +228,7 @@
           </div>
         </template>
 
-        <!-- Aba: só as marcações com comentário — clicar expande; o ícone leva à página -->
+        <!-- Filtro de comentários dentro das notas -->
         <template v-else>
           <p v-if="commentedHighlights.length === 0" class="text-text-3 text-xs text-center py-8">
             Ainda não há comentários
@@ -418,10 +417,15 @@ const bookId = route.params.id
 
 const HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'red', 'purple']
 const RIGHT_TABS = [
-  { key: 'marcacoes', label: 'Marcações' },
-  { key: 'comentarios', label: 'Comentários' },
-  { key: 'tutor', label: 'Tutor IA' },
+  { key: 'tutor', label: 'Tutor' },
+  { key: 'notas', label: 'Notas' },
 ]
+const NOTES_FILTERS = [
+  { key: 'tudo', label: 'Tudo' },
+  { key: 'destaques', label: 'Destaques' },
+  { key: 'comentarios', label: 'Comentários' },
+]
+const notesFilter = ref('tudo')
 
 const editingNote = ref(null)
 const expandedNotes = ref(new Set())
@@ -450,9 +454,10 @@ const scrollArea = ref(null)
 const isFullscreen = ref(false)
 const expandedHighlights = ref(new Set())
 const commentDrafts = reactive({})
-const rightTab = ref('marcacoes')
+const rightTab = ref(null)
 const noSelectableText = ref(false)
-const showAiActions = ref(false)
+const showSelectionNote = ref(false)
+const selectionPosition = ref({ top: '80px', left: '12px' })
 const tutorPanelRef = ref(null)
 // Tutor de IA v1.5 — verdadeiro entre clicar "Fechar sessão" e submeter o
 // "o que levas daqui" (ver TutorPanel.vue, fecharSessao/concluirSessao).
@@ -493,13 +498,14 @@ function closeTutor() {
 // apanhar coordenadas já desactualizadas pelo encolher a meio do gesto,
 // resultando numa seleção vazia. A barra em si tem @mouseup.stop, por
 // isso cliques dentro dela (cores, botões) nunca chegam aqui.
-function onDocumentMouseUp() {
+function onDocumentMouseUp(event) {
   if (!pendingSelection.value) return
+  if (event.target?.closest?.('.selection-toolbar')) return
   const sel = window.getSelection()
   if (sel && !sel.isCollapsed && sel.toString().trim()) return
   pendingSelection.value = null
   pendingComment.value = ''
-  showAiActions.value = false
+  showSelectionNote.value = false
 }
 onMounted(() => document.addEventListener('mouseup', onDocumentMouseUp))
 onUnmounted(() => document.removeEventListener('mouseup', onDocumentMouseUp))
@@ -625,6 +631,9 @@ onUnmounted(() => {
 const sortedHighlights = computed(() =>
   [...(book.value?.highlights || [])].sort((a, b) => a.page - b.page)
 )
+const visibleHighlights = computed(() => notesFilter.value === 'destaques'
+  ? sortedHighlights.value.filter(h => !h.comment)
+  : sortedHighlights.value)
 const commentedHighlights = computed(() =>
   sortedHighlights.value.filter(h => h.comment)
 )
@@ -770,6 +779,15 @@ function onPageInView(n) {
 
 function onHighlightRequest({ text, rects, page }) {
   pendingSelection.value = { text, rects, page }
+  showSelectionNote.value = false
+  const range = window.getSelection()?.rangeCount ? window.getSelection().getRangeAt(0) : null
+  const box = range?.getBoundingClientRect()
+  const x = box?.left ?? window.innerWidth / 2
+  const y = box?.bottom ?? 70
+  selectionPosition.value = {
+    left: `${Math.max(12, Math.min(x, window.innerWidth - 332))}px`,
+    top: `${Math.max(12, Math.min(y + 10, window.innerHeight - 230))}px`,
+  }
 }
 
 function onRenderError(err) {
@@ -952,7 +970,7 @@ async function askAiAboutSelection(action) {
 
   pendingSelection.value = null
   pendingComment.value = ''
-  showAiActions.value = false
+  showSelectionNote.value = false
   window.getSelection()?.removeAllRanges()
   rightTab.value = 'tutor'
 
