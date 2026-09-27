@@ -104,6 +104,15 @@
     @apply bg-white rounded-[20px] p-4;
   }
 
+  /* Respostas do tutor lêem-se como um texto contínuo, sem grelha de cartões. */
+  .tutor-reading-flow .tutor-block {
+    @apply bg-transparent rounded-none p-0;
+  }
+
+  .tutor-reading-flow > div + div {
+    @apply border-t border-delvis-line pt-4;
+  }
+
   /* Anel de foco visível sobre o fundo teal (contraste insuficiente com o
      outline azul por omissão do browser — ver DESIGN_SYSTEM.md §6). */
   .tutor-sheet :focus-visible {
