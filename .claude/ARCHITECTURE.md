@@ -37,6 +37,8 @@ src/
 │   ├── StatusBadge.vue      # Badge colorido de status
 │   ├── ProgressBar.vue      # Barra de progresso reutilizável
 │   ├── PdfPage.vue          # Renderização + seleção/marcação de uma página de PDF (pdf.js TextLayer de baixo nível)
+│   ├── study/
+│   │   └── MemoryGame.vue   # Jogo de memória (flashcards + escolha múltipla gerados pela IA) no topo de StudyDetail
 │   └── tutor/
 │       ├── TutorPanel.vue   # Folha de explicação (cabeçalho, chips de histórico, grelha de blocos, input)
 │       └── TutorBlock.vue   # Renderiza um bloco tipado (resumo/lista/escada/analogia/codigo/quiz/referencias)
@@ -50,6 +52,7 @@ src/
 │   ├── studies.js           # CRUD estudos via apiFetch (/api/studies)
 │   ├── todos.js             # CRUD listas de tarefas via apiFetch (/api/todos)
 │   ├── tutor.js             # Conversa do tutor de IA por livro via apiFetch (/api/books/{id}/tutor/messages)
+│   ├── studyGame.js         # Ronda do jogo de memória do estudo aberto — sob demanda, como tutor.js
 │   ├── sessions.js          # Sessão de estudo activa do livro aberto (v1.5) via apiFetch (/api/sessions) — sob demanda, como tutor.js
 │   └── pageHeader.js        # Título/botão-voltar do AppHeader, controlado pela view atual
 └── views/
@@ -68,6 +71,7 @@ backend/
 │   ├── database.py          # engine/SessionLocal/Base (SQLAlchemy)
 │   ├── deps.py               # get_db(), get_current_uid(), get_owned_book() (helper de posse partilhado)
 │   ├── firebase_admin.py    # inicializa o firebase_admin (Admin SDK), singleton com lock
+│   ├── study_game.py        # jogo de memória dos estudos: níveis (Bloom 1–5), prompt/schema de geração, ronda, Leitner, ajuste de nível
 │   ├── anthropic_client.py  # SÓ transporte HTTP (httpx) para a API nativa da Anthropic — singleton com lock, sem prompt dentro (ver app/tutor/)
 │   ├── tutor/                # arquitectura do tutor de IA v1.5 (.claude/tutor/*) — ver secção própria abaixo
 │   │   ├── constitution.py   # L0+L1: identidade + política pedagógica (texto fixo)
@@ -75,9 +79,9 @@ backend/
 │   │   ├── prompt_builder.py # monta L2–L7 a partir de dados vivos (book/learner_profile/session/histórico)
 │   │   ├── orchestrator.py   # decide L7 (instrução de turno) e excepções à disciplina de blocos — determinístico, sem IA
 │   │   └── meta.py           # aplica o `meta` de cada turno a learner_events (best-effort)
-│   ├── models.py            # Book, BookTutorMessage, StudySession, LearnerProfile, LearnerEvent, Project, Study, Quote, TodoList (SQLAlchemy)
+│   ├── models.py            # Book, BookTutorMessage, StudySession, LearnerProfile, LearnerEvent, Project, Study, StudyCard, StudyCardReview, Quote, TodoList (SQLAlchemy)
 │   ├── schemas.py           # *Create/*Update/*Read (Pydantic, JSON em camelCase)
-│   └── routers/              # books, tutor, sessions, projects, studies, quotes, todos — CRUD REST
+│   └── routers/              # books, tutor, sessions, projects, studies, study_game, quotes, todos — CRUD REST
 ├── alembic/                 # migrações
 └── scripts/
     ├── migrate_from_firestore.py  # migração one-off Firestore → Postgres (histórico, já não corre)
@@ -175,3 +179,23 @@ do pdf.js diretamente em `BookDetail.vue`, e não reaproveita o
 `streamTextContent()`/`TextLayer` que `PdfPage.vue` já usa para a camada
 de texto invisível/seleção — são APIs diferentes do pdf.js para
 propósitos diferentes (string simples vs. DOM de seleção).
+
+## Jogo de memória dos estudos
+
+Em `StudyDetail.vue` (topo da coluna principal, `components/study/MemoryGame.vue`).
+Ao entrar num estudo, arranca uma ronda de 8 cartões (flashcards com
+auto-avaliação "sabia/não sabia" + escolha múltipla com 4 opções) sobre o
+**capítulo actual** (por omissão o último capítulo; escolhível, ou "todos") e
+o **nível actual** do estudo (1–5, alinhado com Bloom: recordar → avaliar;
+inicial derivado de `progress`, depois adaptativo).
+
+- `POST /api/studies/{id}/game/round` monta a ronda: até 5 revisões vencidas
+  + cartões novos já guardados; **só chama a IA se faltarem cartões** (gera
+  lotes de 8, contexto = título/descrição/capítulos/notas do capítulo/recursos/
+  livros ligados + perguntas já existentes para não repetir). Tudo fica em
+  `study_cards` — reentrar reaproveita.
+- Repetição espaçada tipo Leitner (caixas 0–5: 10 min, 1, 3, 7, 14, 30 dias);
+  caixa ≥ 3 = "dominado". Escolha múltipla é corrigida no backend.
+- Nível sobe com 7/8 certas e desce com ≤ 2/6, contando só respostas desde a
+  última mudança de nível (`studies.game.levelChangedAt`). Nível e capítulo
+  também mudam à mão (`PATCH /api/studies/{id}/game`).

@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
 from app.firebase_admin import get_firebase_app
-from app.models import Book
+from app.models import Book, Study
 
 
 def get_db():
@@ -20,6 +20,13 @@ def get_owned_book(db: Session, book_id: str, uid: str) -> Book:
     if not book:
         raise HTTPException(status_code=404, detail="Livro não encontrado")
     return book
+
+
+def get_owned_study(db: Session, study_id: str, uid: str) -> Study:
+    study = db.query(Study).filter(Study.id == study_id, Study.user_id == uid).first()
+    if not study:
+        raise HTTPException(status_code=404, detail="Estudo não encontrado")
+    return study
 
 
 def get_current_uid(authorization: str = Header(default=None)) -> str:

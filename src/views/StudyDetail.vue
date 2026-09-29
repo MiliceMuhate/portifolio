@@ -14,6 +14,8 @@
 
     <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
       <div class="md:col-span-2 space-y-5">
+        <MemoryGame :study="study" />
+
         <div class="card space-y-4">
           <div>
             <label class="label">Nome da matéria</label>
@@ -295,6 +297,7 @@ import { ref, reactive, watch, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useStudiesStore } from '@/stores/studies'
 import ProgressBar from '@/components/ProgressBar.vue'
+import MemoryGame from '@/components/study/MemoryGame.vue'
 
 const route = useRoute()
 const router = useRouter()

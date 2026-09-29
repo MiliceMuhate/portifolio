@@ -168,8 +168,64 @@ class Study(Base):
     resources = Column(json_column(), nullable=False, default=list)
     chapters = Column(json_column(), nullable=False, default=list)
     notes = Column(json_column(), nullable=False, default=list)
+    # Jogo de memória — estado por estudo: { level, chapterId, levelChangedAt }.
+    # None até ao primeiro uso (o nível inicial deriva então de `progress`,
+    # ver app/study_game.py). Nunca escrito pelo PATCH normal do estudo.
+    game = Column(json_column(), nullable=True)
     created_at = Column(DateTime(timezone=True), default=now, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=now, onupdate=now, nullable=False)
+
+    cards = relationship("StudyCard", back_populates="study", cascade="all, delete-orphan")
+
+
+class StudyCard(Base):
+    """Jogo de memória — um cartão gerado pela IA (flashcard ou escolha
+    múltipla) para um estudo/capítulo, a um nível de dificuldade (1–5, ver
+    app/study_game.LEVELS). Guarda também o estado de repetição espaçada
+    (caixa de Leitner + próxima revisão), actualizado a cada resposta."""
+
+    __tablename__ = "study_cards"
+
+    id = Column(String(36), primary_key=True, default=new_id)
+    user_id = Column(String, nullable=False, index=True)
+    study_id = Column(String(36), ForeignKey("studies.id", ondelete="CASCADE"), nullable=False, index=True)
+    # id client-side de `studies.chapters[]` — não é FK (os capítulos vivem
+    # numa coluna JSON); None = cartão sobre o estudo em geral.
+    chapter_id = Column(String, nullable=True)
+    kind = Column(String(16), nullable=False)  # 'flashcard' | 'escolha_multipla'
+    level = Column(Integer, nullable=False, default=1)
+    front = Column(Text, nullable=False)
+    back = Column(Text, nullable=False, default="")
+    options = Column(json_column(), nullable=False, default=list)
+    correct_index = Column(Integer, nullable=True)
+    explanation = Column(Text, default="")
+    box = Column(Integer, nullable=False, default=0)
+    times_seen = Column(Integer, nullable=False, default=0)
+    times_correct = Column(Integer, nullable=False, default=0)
+    last_reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    next_review_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=now, nullable=False)
+
+    study = relationship("Study", back_populates="cards")
+    reviews = relationship("StudyCardReview", back_populates="card", cascade="all, delete-orphan")
+
+
+class StudyCardReview(Base):
+    """Jogo de memória — uma resposta a um cartão. Só inserção (como
+    learner_events); alimenta o ajuste adaptativo do nível do estudo."""
+
+    __tablename__ = "study_card_reviews"
+
+    id = Column(String(36), primary_key=True, default=new_id)
+    user_id = Column(String, nullable=False, index=True)
+    study_id = Column(String(36), ForeignKey("studies.id", ondelete="CASCADE"), nullable=False, index=True)
+    card_id = Column(String(36), ForeignKey("study_cards.id", ondelete="CASCADE"), nullable=False, index=True)
+    level = Column(Integer, nullable=False)
+    correct = Column(Boolean, nullable=False)
+    choice = Column(Integer, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=now, nullable=False)
+
+    card = relationship("StudyCard", back_populates="reviews")
 
 
 class Quote(Base):

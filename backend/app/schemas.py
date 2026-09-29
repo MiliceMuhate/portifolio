@@ -207,8 +207,68 @@ class StudyUpdate(CamelModel):
 
 class StudyRead(StudyBase):
     id: str
+    # Estado do jogo de memória — só leitura aqui; muda via
+    # PATCH /api/studies/{id}/game e pelas respostas aos cartões.
+    game: Optional[dict[str, Any]] = None
     created_at: datetime
     updated_at: datetime
+
+
+# ---------- Jogo de memória dos estudos ----------
+
+class StudyCardRead(CamelModel):
+    id: str
+    study_id: str
+    chapter_id: Optional[str] = None
+    kind: str
+    level: int
+    front: str
+    back: str = ""
+    options: list[str] = []
+    correct_index: Optional[int] = None
+    explanation: str = ""
+    box: int = 0
+    times_seen: int = 0
+    times_correct: int = 0
+    last_reviewed_at: Optional[datetime] = None
+    next_review_at: Optional[datetime] = None
+    created_at: datetime
+
+
+class StudyGameState(CamelModel):
+    level: int
+    level_label: str
+    chapter_id: Optional[str] = None  # None = todos os capítulos
+    total_cards: int = 0
+    mastered_cards: int = 0
+    due_cards: int = 0
+
+
+class StudyGameUpdate(CamelModel):
+    level: Optional[int] = None
+    # '' = todos os capítulos; um id de `chapters[]` = só esse capítulo
+    chapter_id: Optional[str] = None
+
+
+class StudyGameRoundRead(CamelModel):
+    game: StudyGameState
+    cards: list[StudyCardRead]
+    generated: int = 0
+    warning: Optional[str] = None
+
+
+class StudyCardAnswer(CamelModel):
+    # Escolha múltipla: `choice` (o backend decide se está certo).
+    # Flashcard: `correct` (auto-avaliação "sabia" / "não sabia").
+    choice: Optional[int] = None
+    correct: Optional[bool] = None
+
+
+class StudyCardAnswerRead(CamelModel):
+    card: StudyCardRead
+    correct: bool
+    game: StudyGameState
+    level_change: Optional[str] = None  # 'subiu' | 'desceu'
 
 
 # ---------- Quotes ----------

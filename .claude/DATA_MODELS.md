@@ -135,6 +135,31 @@ endpoint próprio ainda (consultado directamente na BD).
 
 `resources.type`: `'artigo' | 'video' | 'curso' | 'livro' | 'documentação' | 'outro'`
 
+`game` (só leitura no `GET`/`PATCH` do estudo; `null` até ao primeiro uso):
+`{ level, chapterId, levelChangedAt }` — `chapterId: ''` = todos os capítulos.
+
+### Jogo de memória (`study_cards`, `study_card_reviews`)
+
+Tabelas próprias (crescem sem limite), FK `study_id` com `ondelete="CASCADE"`.
+```
+GET    /api/studies/{id}/game                   → { level, levelLabel, chapterId, totalCards, masteredCards, dueCards }
+PATCH  /api/studies/{id}/game                   → { level?, chapterId? } → estado do jogo
+POST   /api/studies/{id}/game/round             → { game, cards, generated, warning } (gera com IA se faltarem cartões)
+POST   /api/studies/{id}/cards/{cardId}/answer  → { choice? | correct? } → { card, correct, game, levelChange }
+GET    /api/studies/{id}/cards                  → todos os cartões
+DELETE /api/studies/{id}/cards/{cardId}         → remove um cartão mal gerado
+```
+```js
+// study_cards
+{ id, studyId, chapterId,   // chapterId = id de studies.chapters[] (não é FK), null = estudo em geral
+  kind,                     // 'flashcard' | 'escolha_multipla'
+  level,                    // 1–5 (Bloom)
+  front, back, options, correctIndex, explanation,
+  box, timesSeen, timesCorrect, lastReviewedAt, nextReviewAt,  // Leitner
+  createdAt }
+// study_card_reviews — só inserção: { cardId, studyId, level, correct, choice, createdAt }
+```
+
 ### Tarefas (`todoLists` → tabela `todo_lists`)
 ```js
 { title,
