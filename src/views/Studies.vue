@@ -114,7 +114,8 @@ async function createStudy() {
     status: form.status,
     progress: 0,
     resources: [],
-    notes: '',
+    chapters: [],
+    notes: [],
     startDate: '',
   })
   showModal.value = false
