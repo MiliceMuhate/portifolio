@@ -2,32 +2,27 @@
   <div
     role="complementary"
     aria-label="Tutor IA"
-    class="tutor-sheet flex flex-col h-full"
-    style="background: linear-gradient(180deg, #0d6a7c, #09414e)"
+    class="tutor-sheet flex flex-col h-full bg-base-1 border-l border-border"
     @keydown.esc="$emit('close')"
   >
-    <!-- Cabeçalho: cápsula EXPLICAÇÃO + contexto + fechar -->
+    <!-- Contexto de leitura e ações secundárias -->
     <div class="flex items-center gap-2.5 px-5 pt-4 pb-3 shrink-0">
-      <span
-        class="tutor-pill bg-delvis-teal-mid text-white"
-        style="box-shadow: inset 0 0 0 2px rgba(255,255,255,.55)"
-      >Explicação</span>
-      <span class="font-sans font-medium text-[11.5px] text-delvis-aqua flex-1 min-w-0 truncate">
+      <span class="font-display font-semibold text-delvis-ink text-sm">Tutor</span>
+      <span class="font-sans font-medium text-xs text-delvis-mute flex-1 min-w-0 truncate">
         {{ offline ? 'Sem ligação ao tutor' : `Página ${currentPage || '—'}` }}
       </span>
       <button
         v-if="pairs.length && !sessionClosing"
         @click="$emit('fechar-sessao')"
         type="button"
-        class="tutor-pill bg-white/14 text-white hover:bg-white/24 shrink-0"
+        class="tutor-pill bg-delvis-surface text-delvis-mute hover:text-delvis-teal shrink-0"
       >Fechar sessão</button>
       <button
         ref="closeBtn"
         @click="$emit('close')"
         type="button"
         aria-label="Fechar o tutor de IA"
-        class="w-[26px] h-[26px] rounded-full flex items-center justify-center text-white transition-colors shrink-0 active:scale-[.97]"
-        style="background: rgba(255,255,255,.14)"
+        class="w-[26px] h-[26px] rounded-full flex items-center justify-center text-delvis-mute hover:text-delvis-ink transition-colors shrink-0 active:scale-[.97]"
       >
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
       </button>
@@ -36,12 +31,12 @@
     <!-- Onboarding do livro: porquê este livro / regime — .claude/tutor/02 §1.
     Expandido enquanto não houver objectivo; depois colapsa a uma linha
     editável (o mesmo padrão de auto-save 600ms que o resto da app). -->
-    <div class="px-5 pb-2.5 shrink-0">
+    <div v-if="onboardingOpen || learningGoal" class="px-5 pb-2.5 shrink-0">
       <button
         v-if="learningGoal && !onboardingOpen"
         @click="onboardingOpen = true"
         type="button"
-        class="w-full text-left font-sans text-[11px] text-delvis-aqua truncate hover:text-white transition-colors"
+        class="w-full text-left font-sans text-[11px] text-delvis-mute truncate hover:text-delvis-teal transition-colors"
       >Objectivo: {{ learningGoal }} · {{ regime === 'avaliacao' ? 'avaliado' : 'por ti' }}<span v-if="examDate"> · até {{ examDate }}</span></button>
       <div v-else class="tutor-block space-y-2">
         <span class="tutor-block-label">Porquê este livro</span>
@@ -84,21 +79,21 @@
       <button
         @click="historyOpen = !historyOpen"
         type="button"
-        class="tutor-pill bg-white/12 text-delvis-tint hover:bg-white/20 inline-flex items-center gap-1.5"
+        class="tutor-pill bg-delvis-surface text-delvis-mute hover:text-delvis-teal inline-flex items-center gap-1.5"
       >
         Histórico
         <span class="font-sans font-semibold text-[10px] bg-white/20 rounded-full px-1.5 py-0.5">{{ pairs.length }}</span>
       </button>
-      <div v-if="historyOpen" class="mt-2 rounded-2xl bg-white/10 max-h-48 overflow-y-auto divide-y divide-white/10">
+      <div v-if="historyOpen" class="mt-2 rounded-xl bg-delvis-surface max-h-48 overflow-y-auto divide-y divide-delvis-line">
         <button
           v-for="(pair, i) in pairs" :key="pair.question.id"
           @click="selectPair(i)"
           type="button"
           class="w-full text-left px-3 py-2 font-sans text-[12.5px] transition-colors"
-          :class="i === activeIndex ? 'bg-white/20 text-white font-semibold' : 'text-delvis-tint hover:bg-white/10'"
+          :class="i === activeIndex ? 'bg-delvis-line text-delvis-ink font-semibold' : 'text-delvis-mute hover:bg-delvis-line/60'"
         >
           <span class="line-clamp-1">{{ truncate(pair.question.excerpt || pair.question.content, 60) }}</span>
-          <span v-if="pair.question.page" class="text-[10.5px] text-delvis-aqua"> · p. {{ pair.question.page }}</span>
+          <span v-if="pair.question.page" class="text-[10.5px] text-delvis-mute"> · p. {{ pair.question.page }}</span>
         </button>
       </div>
     </div>
@@ -106,32 +101,27 @@
     <!-- Corpo: grelha de blocos ou estados vazio/a carregar/erro -->
     <div class="flex-1 min-h-0 overflow-y-auto px-5 pb-3" aria-live="polite">
       <!-- Vazio -->
-      <div v-if="!pairs.length && !isActiveLoading" class="tutor-block">
-        <span class="tutor-block-label">Explicação</span>
-        <p class="font-sans text-[12.5px] text-delvis-mute mb-3">Pergunta o que quiseres sobre esta página.</p>
-        <div class="flex flex-wrap gap-1.5">
+      <div v-if="!pairs.length && !isActiveLoading" class="py-8">
+        <p class="font-display text-base font-semibold text-delvis-ink">Estás na página {{ currentPage || 1 }}.</p>
+        <p class="font-sans text-sm text-delvis-mute mt-2 mb-5">Lê ao teu ritmo. Quando precisares, posso ajudar nesta parte.</p>
+        <div class="flex flex-col items-start gap-2">
           <button
             v-for="sug in SUGESTOES" :key="sug"
             @click="$emit('ask', sug)"
             type="button"
-            class="tutor-pill bg-white text-delvis-cyan border border-delvis-cyan/40 hover:bg-delvis-surface"
+            class="tutor-pill bg-delvis-surface text-delvis-teal hover:bg-delvis-line"
           >{{ sug }}</button>
         </div>
       </div>
 
       <!-- A carregar -->
-      <div v-else-if="isActiveLoading" class="grid grid-cols-2 gap-[11px]">
-        <div class="tutor-block col-span-2 animate-pulse">
+      <div v-else-if="isActiveLoading" class="space-y-3">
+        <div class="tutor-block animate-pulse">
           <span class="tutor-block-label">Resumo</span>
           <div class="space-y-2">
             <div class="h-3 rounded bg-delvis-line/70 w-full"></div>
             <div class="h-3 rounded bg-delvis-line/70 w-2/3"></div>
           </div>
-        </div>
-        <div class="tutor-block animate-pulse">
-          <span class="tutor-block-label">&nbsp;</span>
-          <div class="h-3 rounded bg-delvis-line/70 w-full mb-2"></div>
-          <div class="h-3 rounded bg-delvis-line/70 w-4/5"></div>
         </div>
       </div>
 
@@ -147,14 +137,13 @@
         <!-- Trecho original seleccionado, quando a pergunta nasceu de uma
         seleção — sem isto não há como saber depois de que texto se trata,
         já que a pergunta em si é sempre a mesma frase-molde. -->
-        <p v-if="activePair.question.excerpt" class="font-sans text-[12px] italic text-delvis-aqua mb-2 line-clamp-2">
+        <p v-if="activePair.question.excerpt" class="font-sans text-xs italic text-delvis-mute mb-3 line-clamp-3 border-l-2 border-delvis-cyan pl-3">
           "{{ activePair.question.excerpt }}"
         </p>
-        <div class="grid grid-cols-2 gap-[11px]">
+        <div class="tutor-reading-flow space-y-4">
           <div
             v-for="(block, i) in activeBlocks.base" :key="i"
             class="min-w-0"
-            :class="isWide(block.tipo) ? 'col-span-2' : 'col-span-2 sm:col-span-1'"
           >
             <TutorBlock
               :block="block"
@@ -169,15 +158,14 @@
         lá estava, para não quebrar o fio de raciocínio a meio da leitura. -->
         <div v-for="(group, gi) in activeBlocks.groups" :key="gi" class="mt-3">
           <div class="flex items-center gap-2 mb-2">
-            <div class="h-px flex-1 bg-white/15"></div>
-            <span class="font-sans font-bold uppercase tracking-[.18em] text-[10px] text-delvis-aqua shrink-0">{{ group.label }}</span>
-            <div class="h-px flex-1 bg-white/15"></div>
+            <div class="h-px flex-1 bg-delvis-line"></div>
+            <span class="font-sans font-bold uppercase tracking-[.18em] text-[10px] text-delvis-mute shrink-0">{{ group.label }}</span>
+            <div class="h-px flex-1 bg-delvis-line"></div>
           </div>
-          <div class="grid grid-cols-2 gap-[11px]">
+          <div class="tutor-reading-flow space-y-4">
             <div
               v-for="(block, i) in group.blocks" :key="i"
               class="min-w-0"
-              :class="isWide(block.tipo) ? 'col-span-2' : 'col-span-2 sm:col-span-1'"
             >
               <TutorBlock
                 :block="block"
@@ -212,12 +200,12 @@
           <button
             @click="$emit('regenerate', activePair.question, 'simples')"
             type="button"
-            class="tutor-pill bg-white/12 text-delvis-tint hover:bg-white/20"
+            class="tutor-pill bg-delvis-surface text-delvis-teal hover:bg-delvis-line"
           >Mais simples</button>
           <button
             @click="$emit('regenerate', activePair.question, 'exercicio')"
             type="button"
-            class="tutor-pill bg-white/12 text-delvis-tint hover:bg-white/20"
+            class="tutor-pill bg-delvis-surface text-delvis-teal hover:bg-delvis-line"
           >Dar exercício</button>
           <button
             @click="$emit('guardar', allActiveBlocks, activePair.question.page, activePair.question.excerpt)"
@@ -225,20 +213,20 @@
             class="tutor-pill bg-delvis-cyan text-white hover:bg-delvis-cyan-400"
           >Guardar na margem</button>
         </div>
-        <p v-else class="font-sans text-[11.5px] text-delvis-aqua mt-2 italic">A gerar mais conteúdo...</p>
-        <p v-if="activeOverride?.error" class="font-sans text-[11.5px] text-red-200 mt-1">{{ activeOverride.error }}</p>
+        <p v-else class="font-sans text-[11.5px] text-delvis-mute mt-2 italic">A gerar mais conteúdo...</p>
+        <p v-if="activeOverride?.error" class="font-sans text-[11.5px] text-red-600 mt-1">{{ activeOverride.error }}</p>
       </template>
     </div>
 
     <!-- Input -->
-    <div class="shrink-0 px-6 pb-[18px] pt-2">
-      <div class="flex items-end gap-2 rounded-[999px] px-4 py-2" style="background: rgba(255,255,255,.14)">
+    <div class="shrink-0 px-5 pb-4 pt-3 border-t border-border">
+      <div class="flex items-end gap-2 rounded-2xl px-3 py-2 bg-delvis-surface border border-border focus-within:border-delvis-cyan">
         <textarea
           ref="inputEl"
           v-model="draft"
           :disabled="offline"
           rows="1"
-          class="flex-1 bg-transparent border-none outline-none resize-none font-sans text-sm text-white placeholder:text-delvis-aqua/70 py-1.5 max-h-24"
+          class="flex-1 bg-transparent border-none outline-none resize-none font-sans text-sm text-delvis-ink placeholder:text-delvis-mute py-1.5 max-h-24"
           :placeholder="offline ? 'Sem ligação ao tutor' : 'Pergunta ao tutor de IA...'"
           @keydown.enter.exact.prevent="submit"
           @keydown.esc="$emit('close')"
@@ -282,7 +270,7 @@ const emit = defineEmits([
   'onboarding-update', 'fechar-sessao', 'concluir-sessao', 'responder-quiz',
 ])
 
-const onboardingOpen = ref(!props.learningGoal)
+const onboardingOpen = ref(false)
 const onboardingForm = reactive({
   learningGoal: props.learningGoal,
   regime: props.regime,
@@ -308,11 +296,7 @@ function concluirSessao() {
   takeaway.value = ''
 }
 
-const SUGESTOES = ['Explica isto de forma simples', 'Dá-me um exemplo', 'Faz-me uma pergunta sobre isto']
-const WIDE_TYPES = new Set(['resumo', 'codigo', 'quiz'])
-function isWide(tipo) {
-  return WIDE_TYPES.has(tipo)
-}
+const SUGESTOES = ['Entender esta página', 'Dá-me um exemplo', 'Testar o que aprendi']
 
 function truncate(text, max = 26) {
   const t = (text || '').trim()
